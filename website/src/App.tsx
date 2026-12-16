@@ -4,6 +4,7 @@ import { apiClient, readCache, setAuthTokens, writeCache } from './api/client';
 import { AuthModal } from './components/AuthModal';
 import { BuyersModal } from './components/BuyersModal';
 import { DrawerMenu } from './components/DrawerMenu';
+import { PrivacyPolicyView } from './components/PrivacyPolicyView';
 import { TopBar } from './components/TopBar';
 import { getInitialLanguage, getLocalizedText, setAppLanguage } from './i18n';
 import { AdminWorkspace } from './screens/AdminWorkspace';
@@ -66,6 +67,32 @@ export default function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [sellModalOpen, setSellModalOpen] = useState(false);
   const [sellCount, setSellCount] = useState<number | undefined>(undefined);
+  const [showPrivacy, setShowPrivacy] = useState(
+    () => typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '') === '/privacy'
+  );
+
+  useEffect(() => {
+    const onPopState = () => {
+      setShowPrivacy(window.location.pathname.replace(/\/+$/, '') === '/privacy');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const openPrivacyPage = () => {
+    if (window.location.pathname !== '/privacy') {
+      window.history.pushState({}, '', '/privacy');
+    }
+    setShowPrivacy(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const closePrivacyPage = () => {
+    if (window.location.pathname === '/privacy') {
+      window.history.pushState({}, '', '/');
+    }
+    setShowPrivacy(false);
+  };
 
   const fetchAnalyticsForRange = useCallback(
     async (
@@ -227,6 +254,7 @@ export default function App() {
   };
 
   const handleSelectCategory = async (cat: CategoryItem) => {
+    closePrivacyPage();
     setActiveCategory(cat);
     await fetchCategoryData(cat, selectedCounts);
   };
@@ -309,7 +337,9 @@ export default function App() {
       />
 
       <main className="main-container">
-        {booting ? (
+        {showPrivacy ? (
+          <PrivacyPolicyView onBack={closePrivacyPage} />
+        ) : booting ? (
           <div style={{ textAlign: 'center', padding: 48, color: 'var(--text-muted)' }}>
             {t('loading')}
           </div>
@@ -338,6 +368,27 @@ export default function App() {
           />
         )}
       </main>
+
+      <footer
+        style={{
+          textAlign: 'center',
+          padding: '12px 16px 20px',
+          fontSize: 12.5,
+          color: 'var(--text-muted)',
+        }}
+      >
+        <span>© {new Date().getFullYear()} MK Aqua · </span>
+        <a
+          href="/privacy"
+          onClick={(e) => {
+            e.preventDefault();
+            openPrivacyPage();
+          }}
+          style={{ color: 'var(--primary)', fontWeight: 700, textDecoration: 'underline' }}
+        >
+          Privacy Policy
+        </a>
+      </footer>
 
       <DrawerMenu
         visible={menuOpen}
