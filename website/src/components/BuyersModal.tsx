@@ -36,10 +36,16 @@ export function BuyersModal({
       .catch(() => {});
   };
 
+  const displayCount = selectedCount
+    ? selectedCount === 30
+      ? '20-30'
+      : String(selectedCount)
+    : undefined;
+
   const buildWhatsappUrl = (numberRaw: string) => {
     const digits = numberRaw.replace(/\D/g, '');
-    const text = selectedCount
-      ? t('interestCountMessage', { count: selectedCount, category: categoryLabel })
+    const text = displayCount
+      ? t('interestCountMessage', { count: displayCount, category: categoryLabel })
       : defaultWhatsapp?.defaultMessage || t('interestMessage', { category: categoryLabel });
     return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
   };
@@ -60,13 +66,13 @@ export function BuyersModal({
             <h3 style={{ margin: 0, fontSize: 18 }}>{t('selectBuyers')}</h3>
             <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
               {categoryLabel}
-              {selectedCount ? ` · ${selectedCount} count` : ''}
+              {displayCount ? ` · ${displayCount} count` : ''}
             </div>
           </div>
           <button
             type="button"
             className="icon-btn"
-            style={{ background: '#f3ede0', color: 'var(--text)' }}
+            style={{ background: 'var(--surface)', color: 'var(--text)' }}
             onClick={onClose}
           >
             <X size={18} />

@@ -207,13 +207,16 @@ export function AdminWorkspace({
           [...res.data.items]
             .sort((a, b) => b.count - a.count)
             .map((item) => ({
-              count: String(item.count),
+              count: item.count === 30 ? '20-30' : String(item.count),
               price: String(item.price),
             }))
         );
       } else {
         setPriceDrafts(
-          [100, 90, 80, 70, 60, 50, 40, 30].map((c) => ({ count: String(c), price: '' }))
+          [100, 90, 80, 70, 60, 50, 40, 30].map((c) => ({
+            count: c === 30 ? '20-30' : String(c),
+            price: '',
+          }))
         );
       }
     } catch (err) {
@@ -272,7 +275,10 @@ export function AdminWorkspace({
   const handleSavePrices = async () => {
     if (!selectedPriceCatId) return;
     const parsed = priceDrafts
-      .map((row) => ({ count: Number(row.count), price: Number(row.price) }))
+      .map((row) => ({
+        count: row.count.trim() === '20-30' ? 30 : Number(row.count),
+        price: Number(row.price),
+      }))
       .filter((r) => Number.isFinite(r.count) && r.count > 0 && Number.isFinite(r.price) && r.price >= 0);
 
     if (parsed.length === 0) {
@@ -386,7 +392,10 @@ export function AdminWorkspace({
             onPress={() => setTab(tKey)}
             style={[styles.tabBtn, tab === tKey && styles.tabBtnActive]}
           >
-            <Text style={[styles.tabText, tab === tKey && styles.tabTextActive]}>
+            <Text
+              style={[styles.tabText, tab === tKey && styles.tabTextActive]}
+              numberOfLines={1}
+            >
               {tKey.toUpperCase()}
             </Text>
           </TouchableOpacity>
@@ -427,7 +436,8 @@ export function AdminWorkspace({
                 historyRows.map((row) => (
                   <View key={row._id} style={styles.listRow}>
                     <Text style={styles.listTitle}>
-                      {row.date.split('-').reverse().join('/')} · {row.count}c
+                      {row.date.split('-').reverse().join('/')} ·{' '}
+                      {row.count === 30 ? '20-30' : row.count}c
                     </Text>
                     <Text style={styles.badge}>₹{row.price}</Text>
                   </View>
@@ -525,7 +535,7 @@ export function AdminWorkspace({
                 <TextInput
                   style={[styles.input, { flex: 1 }]}
                   value={row.count}
-                  keyboardType="numeric"
+                  keyboardType="default"
                   placeholder="Count"
                   onChangeText={(val) =>
                     setPriceDrafts((prev) =>

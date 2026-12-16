@@ -145,12 +145,13 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 20,
     backgroundColor: 'rgba(255,255,255,0.18)',
-    maxWidth: 115,
+    maxWidth: 125,
   },
   accountText: {
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '600',
+    flexShrink: 1,
   },
   langRow: {
     gap: 8,

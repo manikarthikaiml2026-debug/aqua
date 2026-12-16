@@ -240,7 +240,9 @@ export function FarmerWorkspace({
                         className="clickable"
                         onClick={() => onOpenSellModal(item.count)}
                       >
-                        <td style={{ fontWeight: 700 }}>{item.count} Count</td>
+                        <td style={{ fontWeight: 700 }}>
+                          {item.count === 30 ? '20-30' : item.count} Count
+                        </td>
                         <td style={{ textAlign: 'right', fontWeight: 800, color: trendColor, fontSize: 18 }}>
                           ₹{item.price}
                         </td>

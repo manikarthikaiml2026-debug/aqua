@@ -196,13 +196,16 @@ export function AdminWorkspace({
           [...res.data.items]
             .sort((a, b) => b.count - a.count)
             .map((item) => ({
-              count: String(item.count),
+              count: item.count === 30 ? '20-30' : String(item.count),
               price: String(item.price),
             }))
         );
       } else {
         setPriceDrafts(
-          [100, 90, 80, 70, 60, 50, 40, 30].map((c) => ({ count: String(c), price: '' }))
+          [100, 90, 80, 70, 60, 50, 40, 30].map((c) => ({
+            count: c === 30 ? '20-30' : String(c),
+            price: '',
+          }))
         );
       }
     } catch (err) {
@@ -261,7 +264,10 @@ export function AdminWorkspace({
   const handleSavePrices = async () => {
     if (!selectedPriceCatId) return;
     const parsed = priceDrafts
-      .map((row) => ({ count: Number(row.count), price: Number(row.price) }))
+      .map((row) => ({
+        count: row.count.trim() === '20-30' ? 30 : Number(row.count),
+        price: Number(row.price),
+      }))
       .filter((r) => Number.isFinite(r.count) && r.count > 0 && Number.isFinite(r.price) && r.price >= 0);
 
     if (parsed.length === 0) {
@@ -427,7 +433,7 @@ export function AdminWorkspace({
                   }}
                 >
                   <span style={{ fontWeight: 600 }}>
-                    {row.date.split('-').reverse().join('/')} · {row.count}c
+                    {row.date.split('-').reverse().join('/')} · {row.count === 30 ? '20-30' : row.count}c
                   </span>
                   <span
                     style={{
@@ -546,7 +552,7 @@ export function AdminWorkspace({
                 <input
                   className="input"
                   style={{ flex: 1 }}
-                  type="number"
+                  type="text"
                   placeholder="Count"
                   value={row.count}
                   onChange={(e) =>

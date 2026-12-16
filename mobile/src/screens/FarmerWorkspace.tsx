@@ -176,7 +176,7 @@ export function FarmerWorkspace({
             style={styles.rateCard}
           >
             <View style={styles.rateCardHeader}>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, paddingRight: 8 }}>
                 <Text style={styles.rateCardTitle}>
                   {!activeCategory || activeCategory.slug === 'prawns-buyers'
                     ? t('prawnsPriceLive')
@@ -194,7 +194,7 @@ export function FarmerWorkspace({
             </View>
 
             <View style={styles.tableHeader}>
-              <Text style={[styles.th, { flex: 1 }]}>{t('countLabel')}</Text>
+              <Text style={[styles.th, { flex: 1.2 }]}>{t('countLabel')}</Text>
               <Text style={[styles.th, { flex: 1, textAlign: 'right' }]}>{t('priceLabel')}</Text>
               <Text style={[styles.th, { flex: 0.9, textAlign: 'right' }]}>{t('changeLabel')}</Text>
             </View>
@@ -215,7 +215,9 @@ export function FarmerWorkspace({
                   style={styles.tableRow}
                   onPress={() => onOpenSellModal(item.count)}
                 >
-                  <Text style={[styles.tdCount, { flex: 1 }]}>{item.count} Count</Text>
+                  <Text style={[styles.tdCount, { flex: 1.2 }]} numberOfLines={1}>
+                    {item.count === 30 ? '20-30' : item.count} Count
+                  </Text>
                   <Text style={[styles.tdPrice, { flex: 1, textAlign: 'right', color: trendColor }]}>
                     ₹{item.price}
                   </Text>
@@ -223,7 +225,7 @@ export function FarmerWorkspace({
                     style={[
                       styles.tdDelta,
                       {
-                        flex: 1,
+                        flex: 0.9,
                         textAlign: 'right',
                         color:
                           delta > 0
@@ -297,7 +299,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     marginBottom: 10,
   },
-  rateCardTitle: { fontSize: 16, fontWeight: '800', color: COLORS.text },
+  rateCardTitle: { fontSize: 16, fontWeight: '800', color: COLORS.text, flexShrink: 1 },
   rateCardDate: { fontSize: 12, color: COLORS.textMuted, marginTop: 2 },
   brandRow: {
     flexDirection: 'row',
@@ -343,12 +345,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 6,
     backgroundColor: COLORS.accent,
-    paddingVertical: 13,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
     borderRadius: 12,
   },
-  sellBtnText: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
+  sellBtnText: { color: '#FFFFFF', fontWeight: '800', fontSize: 14, flexShrink: 1, textAlign: 'center' },
   shareBtn: {
     flex: 1,
     flexDirection: 'row',
@@ -356,10 +359,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
     backgroundColor: COLORS.primaryLight,
-    paddingVertical: 13,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
     borderRadius: 12,
   },
-  shareBtnText: { color: COLORS.primaryDark, fontWeight: '700', fontSize: 13 },
+  shareBtnText: { color: COLORS.primaryDark, fontWeight: '700', fontSize: 12.5, flexShrink: 1, textAlign: 'center' },
   card: {
     backgroundColor: COLORS.card,
     borderRadius: 14,
@@ -368,9 +372,9 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     gap: 6,
   },
-  buyerName: { fontSize: 16, fontWeight: '700', color: COLORS.text },
-  buyerNote: { fontSize: 12, fontWeight: '600', color: COLORS.primaryDark },
-  address: { fontSize: 13, color: COLORS.textMuted },
+  buyerName: { fontSize: 16, fontWeight: '700', color: COLORS.text, flexShrink: 1 },
+  buyerNote: { fontSize: 12, fontWeight: '600', color: COLORS.primaryDark, flexShrink: 1 },
+  address: { fontSize: 13, color: COLORS.textMuted, flexShrink: 1 },
   muted: { fontSize: 13, color: COLORS.textMuted },
   actionRow: { flexDirection: 'row', gap: 10, marginTop: 6 },
   smallBtn: {

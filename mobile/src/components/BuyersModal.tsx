@@ -61,11 +61,17 @@ export function BuyersModal({
     await Linking.openURL(url);
   };
 
+  const displayCount = selectedCount
+    ? selectedCount === 30
+      ? '20-30'
+      : String(selectedCount)
+    : undefined;
+
   const handleWhatsapp = async (numberRaw: string, buyerId?: string) => {
     logEvent('whatsapp_click', buyerId);
     const digits = numberRaw.replace(/\D/g, '');
-    const text = selectedCount
-      ? t('interestCountMessage', { count: selectedCount, category: categoryLabel })
+    const text = displayCount
+      ? t('interestCountMessage', { count: displayCount, category: categoryLabel })
       : defaultWhatsapp?.defaultMessage ||
         t('interestMessage', { category: categoryLabel });
     const url = `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
@@ -79,11 +85,11 @@ export function BuyersModal({
       <View style={styles.backdrop}>
         <View style={styles.sheet}>
           <View style={styles.header}>
-            <View>
+            <View style={{ flex: 1, paddingRight: 8 }}>
               <Text style={styles.title}>{t('selectBuyers')}</Text>
               <Text style={styles.sub}>
                 {categoryLabel}
-                {selectedCount ? ` · ${selectedCount} count` : ''}
+                {displayCount ? ` · ${displayCount} count` : ''}
               </Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
@@ -219,6 +225,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: COLORS.textMuted,
     flex: 1,
+    flexShrink: 1,
   },
   actions: {
     flexDirection: 'row',

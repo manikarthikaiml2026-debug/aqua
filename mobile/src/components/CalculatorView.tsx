@@ -123,11 +123,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
   },
   resultLabel: {
     fontSize: 13,
     color: COLORS.primaryDark,
     fontWeight: '600',
+    flexShrink: 1,
   },
   resultValue: {
     fontSize: 16,

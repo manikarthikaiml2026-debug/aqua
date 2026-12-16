@@ -21,6 +21,10 @@ function formatDisplayDate(iso: string): string {
   return iso;
 }
 
+function formatCount(count: number): string {
+  return count === 30 ? '20-30' : String(count);
+}
+
 function getTrendColor(current: number, previous?: number): string {
   if (previous === undefined || previous <= 0) return FLAT_COLOR;
   if (current > previous) return UP_COLOR;
@@ -261,21 +265,27 @@ export function CountAnalyticsSection({
         )}
 
         {showCustomInputs && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-            <input
-              className="input"
-              style={{ width: 165 }}
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-            />
-            <input
-              className="input"
-              style={{ width: 165 }}
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-            />
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
+              <span>{t('fromDate')}</span>
+              <input
+                className="input"
+                style={{ width: 165 }}
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+              />
+            </label>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
+              <span>{t('toDate')}</span>
+              <input
+                className="input"
+                style={{ width: 165 }}
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+              />
+            </label>
             <button type="button" className="btn btn-primary" onClick={handleApplyCustom}>
               {t('applyRange')}
             </button>
@@ -312,7 +322,7 @@ export function CountAnalyticsSection({
                     fontWeight: 800,
                   }}
                 >
-                  {b.count}c: ₹{b.latestPrice}
+                  {formatCount(b.count)}c: ₹{b.latestPrice}
                 </div>
               ))}
             </div>
@@ -324,7 +334,7 @@ export function CountAnalyticsSection({
       <div className="card stack">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
           <h3 style={{ margin: 0, fontSize: 16 }}>
-            {t('barGraphTitle')} ({activeBarCount}c)
+            {t('barGraphTitle')} ({formatCount(activeBarCount)}c)
           </h3>
           {selectedBarPoint && (
             <span
@@ -350,7 +360,7 @@ export function CountAnalyticsSection({
               onClick={() => handlePickBarCount(cnt)}
               className={`pill ${activeBarCount === cnt ? 'accent-active' : ''}`}
             >
-              {cnt}c
+              {formatCount(cnt)}c
             </button>
           ))}
         </div>
@@ -500,7 +510,7 @@ export function CountAnalyticsSection({
                 }}
               >
                 {formatDisplayDate(activeLineDate)}:{' '}
-                {activeLineEntries.map((e) => `${e.count}c ₹${e.price}`).join(' · ')}
+                {activeLineEntries.map((e) => `${formatCount(e.count)}c ₹${e.price}`).join(' · ')}
               </span>
             </div>
           )}
@@ -514,7 +524,7 @@ export function CountAnalyticsSection({
               onClick={() => onToggleCount(cnt)}
               className={`pill ${selectedCounts.includes(cnt) ? 'active' : ''}`}
             >
-              {cnt}c
+              {formatCount(cnt)}c
             </button>
           ))}
         </div>
@@ -704,7 +714,7 @@ export function CountAnalyticsSection({
                           fontWeight="800"
                           fill={entry.color}
                         >
-                          {entry.count}c: ₹{entry.price}
+                          {formatCount(entry.count)}c: ₹{entry.price}
                         </text>
                       ))}
                     </g>
@@ -731,7 +741,7 @@ export function CountAnalyticsSection({
                       }}
                     />
                     <span>
-                      {s.count}c:{' '}
+                      {formatCount(s.count)}c:{' '}
                       <strong style={{ color, fontSize: 16 }}>₹{s.latest}</strong>{' '}
                       <span style={{ color: 'var(--text-muted)', fontSize: 12.5 }}>
                         (₹{s.min}–₹{s.max})

@@ -33,6 +33,10 @@ function formatDisplayDate(iso: string): string {
   return iso;
 }
 
+function formatCount(count: number): string {
+  return count === 30 ? '20-30' : String(count);
+}
+
 function getTrendColor(current: number, previous?: number): string {
   if (previous === undefined || previous <= 0) return FLAT_COLOR;
   if (current > previous) return UP_COLOR;
@@ -89,8 +93,8 @@ export function CountAnalyticsSection({
 
   const width = 320;
   const barHeight = 224;
-  const padLeft = 40;
-  const padRight = 10;
+  const padLeft = 42;
+  const padRight = 16;
   const padTop = 36;
   const padBottom = 30;
   const plotW = width - padLeft - padRight;
@@ -244,18 +248,24 @@ export function CountAnalyticsSection({
         {showCustomInputs && (
           <View style={{ gap: 8, marginTop: 4 }}>
             <View style={styles.customRow}>
-              <TextInput
-                style={[styles.input, { flex: 1 }]}
-                value={startDate}
-                onChangeText={setStartDate}
-                placeholder="YYYY-MM-DD"
-              />
-              <TextInput
-                style={[styles.input, { flex: 1 }]}
-                value={endDate}
-                onChangeText={setEndDate}
-                placeholder="YYYY-MM-DD"
-              />
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={styles.dateLabel}>{t('fromDate')}</Text>
+                <TextInput
+                  style={styles.input}
+                  value={startDate}
+                  onChangeText={setStartDate}
+                  placeholder="YYYY-MM-DD"
+                />
+              </View>
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={styles.dateLabel}>{t('toDate')}</Text>
+                <TextInput
+                  style={styles.input}
+                  value={endDate}
+                  onChangeText={setEndDate}
+                  placeholder="YYYY-MM-DD"
+                />
+              </View>
             </View>
             <TouchableOpacity style={styles.applyBtn} onPress={handleApplyCustom}>
               <Text style={styles.applyBtnText}>{t('applyRange')}</Text>
@@ -292,7 +302,7 @@ export function CountAnalyticsSection({
                   }}
                 >
                   <Text style={{ fontSize: 13.5, fontWeight: '800', color: COLORS.primaryDark }}>
-                    {b.count}c: ₹{b.latestPrice}
+                    {formatCount(b.count)}c: ₹{b.latestPrice}
                   </Text>
                 </View>
               ))}
@@ -305,7 +315,7 @@ export function CountAnalyticsSection({
       <View style={styles.card}>
         <View style={styles.rowBetween}>
           <Text style={styles.subHeading}>
-            {t('barGraphTitle')} ({activeBarCount}c)
+            {t('barGraphTitle')} ({formatCount(activeBarCount)}c)
           </Text>
           {selectedBarPoint ? (
             <Text
@@ -337,7 +347,9 @@ export function CountAnalyticsSection({
                     active && { backgroundColor: COLORS.accent, borderColor: COLORS.accent },
                   ]}
                 >
-                  <Text style={[styles.pillText, active && styles.pillTextActive]}>{cnt}c</Text>
+                  <Text style={[styles.pillText, active && styles.pillTextActive]}>
+                    {formatCount(cnt)}c
+                  </Text>
                 </TouchableOpacity>
               );
             })}
@@ -396,7 +408,7 @@ export function CountAnalyticsSection({
                     <SvgText
                       x={x + barW / 2}
                       y={Math.max(15, y - 6)}
-                      fontSize="10.5"
+                      fontSize={dateBars.length <= 8 ? '10' : '8.5'}
                       fontWeight="bold"
                       fill={barColor}
                       textAnchor="middle"
@@ -423,7 +435,7 @@ export function CountAnalyticsSection({
             {selectedBarPoint && selectedBarIdx >= 0 && selectedBarDate ? (
               (() => {
                 const centerX = padLeft + selectedBarIdx * slotW + slotW / 2;
-                const tipW = 92;
+                const tipW = 100;
                 const tipH = 22;
                 const tipX = Math.max(padLeft, Math.min(width - padRight - tipW, centerX - tipW / 2));
                 const tipY = 3;
@@ -460,7 +472,7 @@ export function CountAnalyticsSection({
       {/* Below Bar Graph: Line Graph (Date-Wise Price Trend) */}
       <View style={styles.card}>
         <View style={styles.rowBetween}>
-          <Text style={[styles.subHeading, { flex: 1 }]}>
+          <Text style={[styles.subHeading, { flexShrink: 1 }]}>
             {t('lineGraphTitle')} {windowLabel ? `(${windowLabel})` : ''}
           </Text>
           {selectedLineDate && activeLineEntries.length > 0 ? (
@@ -473,10 +485,11 @@ export function CountAnalyticsSection({
                 paddingHorizontal: 8,
                 paddingVertical: 3,
                 borderRadius: 8,
+                flexShrink: 1,
               }}
             >
               {formatDisplayDate(selectedLineDate)}:{' '}
-              {activeLineEntries.map((e) => `${e.count}c ₹${e.price}`).join(' · ')}
+              {activeLineEntries.map((e) => `${formatCount(e.count)}c ₹${e.price}`).join(' · ')}
             </Text>
           ) : null}
         </View>
@@ -490,7 +503,9 @@ export function CountAnalyticsSection({
                 onPress={() => onToggleCount(cnt)}
                 style={[styles.pill, active && styles.pillActive]}
               >
-                <Text style={[styles.pillText, active && styles.pillTextActive]}>{cnt}c</Text>
+                <Text style={[styles.pillText, active && styles.pillTextActive]}>
+                  {formatCount(cnt)}c
+                </Text>
               </TouchableOpacity>
             );
           })}
@@ -652,7 +667,7 @@ export function CountAnalyticsSection({
               {activeLineIdx >= 0 && activeLineEntries.length > 0 && selectedLineDate && (
                 (() => {
                   const pointX = getX(activeLineIdx, sampleDates.length);
-                  const tipW = 104;
+                  const tipW = 116;
                   const tipH = 22 + activeLineEntries.length * 16;
                   const tipX =
                     pointX + 8 + tipW <= width - 4
@@ -689,7 +704,7 @@ export function CountAnalyticsSection({
                           fontWeight="bold"
                           fill={entry.color}
                         >
-                          {entry.count}c: ₹{entry.price}
+                          {formatCount(entry.count)}c: ₹{entry.price}
                         </SvgText>
                       ))}
                     </>
@@ -711,7 +726,7 @@ export function CountAnalyticsSection({
                       ]}
                     />
                     <Text style={styles.legendText}>
-                      {s.count}c:{' '}
+                      {formatCount(s.count)}c:{' '}
                       <Text style={{ color, fontWeight: '800', fontSize: 14 }}>₹{s.latest}</Text>{' '}
                       (₹{s.min}–₹{s.max})
                     </Text>
@@ -735,9 +750,16 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     gap: 8,
   },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 },
-  heading: { fontSize: 16, fontWeight: '700', color: COLORS.text },
-  subHeading: { fontSize: 14.5, fontWeight: '700', color: COLORS.text },
+  rowBetween: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  heading: { fontSize: 16, fontWeight: '700', color: COLORS.text, flexShrink: 1 },
+  subHeading: { fontSize: 14.5, fontWeight: '700', color: COLORS.text, flexShrink: 1 },
+  dateLabel: { fontSize: 11.5, fontWeight: '700', color: COLORS.textMuted },
   pillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   pill: {
     paddingHorizontal: 10,
@@ -769,7 +791,7 @@ const styles = StyleSheet.create({
   applyBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
   empty: { fontSize: 13, color: COLORS.textMuted, textAlign: 'center', paddingVertical: 14 },
   legendWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1, maxWidth: '100%' },
   dot: { width: 9, height: 9, borderRadius: 4.5 },
-  legendText: { fontSize: 12, fontWeight: '600', color: COLORS.text },
+  legendText: { fontSize: 12, fontWeight: '600', color: COLORS.text, flexShrink: 1 },
 });
