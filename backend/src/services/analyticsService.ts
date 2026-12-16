@@ -185,13 +185,24 @@ export async function getPriceAnalytics(params: {
 
   const groupedLine = new Map<number, Array<{ date: string; price: number }>>();
   for (const c of targetCounts) groupedLine.set(c, []);
-  for (const row of rawPoints) {
-    const cnt = Number(row._id.count);
-    if (!groupedLine.has(cnt)) groupedLine.set(cnt, []);
-    groupedLine.get(cnt)!.push({
-      date: String(row._id.bucket),
-      price: Math.round(row.price),
-    });
+  if (range === 'date' && !exactDateMatch) {
+    for (const bar of countBars) {
+      if (groupedLine.has(bar.count)) {
+        groupedLine.get(bar.count)!.push({
+          date: startDateStr,
+          price: bar.latestPrice,
+        });
+      }
+    }
+  } else {
+    for (const row of rawPoints) {
+      const cnt = Number(row._id.count);
+      if (!groupedLine.has(cnt)) groupedLine.set(cnt, []);
+      groupedLine.get(cnt)!.push({
+        date: String(row._id.bucket),
+        price: Math.round(row.price),
+      });
+    }
   }
 
   const lineSeries = targetCounts.map((cnt) => {

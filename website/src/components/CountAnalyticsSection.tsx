@@ -31,25 +31,38 @@ export function CountAnalyticsSection({
   );
   const [endDate, setEndDate] = useState(new Date().toISOString().slice(0, 10));
 
-  const bars = analytics?.countBars ?? [];
+  const [barFocusCount, setBarFocusCount] = useState<number>(selectedCounts[0] ?? 100);
+  const [selectedBarDate, setSelectedBarDate] = useState<string | null>(null);
+
+  const countBars = analytics?.countBars ?? [];
   const series = analytics?.lineSeries ?? [];
+  const availableCounts =
+    countBars.length > 0 ? countBars.map((b) => b.count) : [30, 40, 50, 60, 70, 80, 90, 100];
+
+  const activeBarSeries =
+    series.find((s) => s.count === barFocusCount && s.points.length > 0) ||
+    series.find((s) => s.points.length > 0);
+  const dateBars = activeBarSeries?.points ?? [];
+  const activeBarCount = activeBarSeries?.count ?? barFocusCount;
+
   const windowLabel = analytics?.meta
     ? `${analytics.meta.startDate} → ${analytics.meta.endDate}`
     : '';
 
   const width = 600;
-  const barHeight = 220;
+  const barHeight = 225;
   const padLeft = 44;
   const padRight = 16;
   const padTop = 24;
-  const padBottom = 32;
+  const padBottom = 34;
   const plotW = width - padLeft - padRight;
   const barPlotH = barHeight - padTop - padBottom;
 
-  const barPrices = bars.map((b) => b.latestPrice).filter((p) => p > 0);
+  const barPrices = dateBars.map((p) => p.price).filter((p) => p > 0);
   const maxBarVal = barPrices.length ? Math.max(...barPrices) * 1.12 : 500;
-  const slotW = plotW / Math.max(1, bars.length);
-  const barW = Math.min(42, slotW * 0.6);
+  const slotW = plotW / Math.max(1, dateBars.length);
+  const barW = Math.min(40, Math.max(10, slotW * 0.62));
+  const barLabelStep = Math.max(1, Math.ceil(dateBars.length / 10));
 
   const lineHeight = 225;
   const linePlotH = lineHeight - padTop - padBottom;
@@ -67,6 +80,7 @@ export function CountAnalyticsSection({
     series.find((s) => s.points.length > 0)?.points.map((p) => p.date) ?? [];
 
   const handleRangeClick = (key: AnalyticsRange) => {
+    setSelectedBarDate(null);
     if (key === 'custom') {
       setShowCustomInputs(true);
       setShowDateInput(false);
@@ -87,6 +101,7 @@ export function CountAnalyticsSection({
       window.alert('Please enter a date in YYYY-MM-DD format.');
       return;
     }
+    setSelectedBarDate(null);
     onSelectRange('date', singleDate, singleDate);
   };
 
@@ -95,8 +110,21 @@ export function CountAnalyticsSection({
       window.alert('Please enter dates in YYYY-MM-DD format.');
       return;
     }
+    setSelectedBarDate(null);
     onSelectRange('custom', startDate, endDate);
   };
+
+  const handlePickBarCount = (cnt: number) => {
+    setBarFocusCount(cnt);
+    setSelectedBarDate(null);
+    if (!selectedCounts.includes(cnt)) {
+      onToggleCount(cnt);
+    }
+  };
+
+  const selectedBarPoint = selectedBarDate
+    ? dateBars.find((d) => d.date === selectedBarDate)
+    : dateBars[dateBars.length - 1];
 
   return (
     <div className="stack">
@@ -173,18 +201,18 @@ export function CountAnalyticsSection({
           <h3 style={{ margin: 0, fontSize: 16 }}>
             {t('pricesOnDate', { date: analytics.meta.searchedDate })}
           </h3>
-          {analytics.meta.exactDateMatch === false && bars[0]?.latestDate && (
+          {analytics.meta.exactDateMatch === false && countBars[0]?.latestDate && (
             <div style={{ fontSize: 12.5, color: 'var(--warning)', fontWeight: 600 }}>
-              {t('carriedForwardNote', { date: bars[0].latestDate })}
+              {t('carriedForwardNote', { date: countBars[0].latestDate })}
             </div>
           )}
-          {bars.length === 0 ? (
+          {countBars.length === 0 ? (
             <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>
               No price records on or before {analytics.meta.searchedDate}.
             </div>
           ) : (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {bars.map((b) => (
+              {countBars.map((b) => (
                 <div
                   key={b.count}
                   style={{
@@ -204,15 +232,38 @@ export function CountAnalyticsSection({
         </div>
       )}
 
-      {/* First: Bar Graph (Karnataka Count-Wise Prices) */}
+      {/* First: Bar Graph (Date-Wise Prices for Selected Count) */}
       <div className="card stack">
-        <h3 style={{ margin: 0, fontSize: 16 }}>{t('barGraphTitle')}</h3>
-        {bars.length === 0 ? (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+          <h3 style={{ margin: 0, fontSize: 16 }}>
+            {t('barGraphTitle')} ({activeBarCount}c)
+          </h3>
+          {selectedBarPoint && (
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--accent)' }}>
+              {selectedBarPoint.date}: ₹{selectedBarPoint.price}
+            </span>
+          )}
+        </div>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {availableCounts.map((cnt) => (
+            <button
+              key={cnt}
+              type="button"
+              onClick={() => handlePickBarCount(cnt)}
+              className={`pill ${activeBarCount === cnt ? 'accent-active' : ''}`}
+            >
+              {cnt}c
+            </button>
+          ))}
+        </div>
+
+        {dateBars.length === 0 ? (
           <div style={{ textAlign: 'center', padding: 18, color: 'var(--text-muted)' }}>
-            No price records in this period.
+            No date-wise price records in this period.
           </div>
         ) : (
-          <svg width="100%" viewBox={`0 0 ${width} ${barHeight}`} style={{ maxHeight: 240 }}>
+          <svg width="100%" viewBox={`0 0 ${width} ${barHeight}`} style={{ maxHeight: 245 }}>
             {[0, 0.5, 1].map((frac) => {
               const y = padTop + frac * barPlotH;
               const labelVal = Math.round(maxBarVal * (1 - frac));
@@ -226,45 +277,51 @@ export function CountAnalyticsSection({
               );
             })}
 
-            {bars.map((bar, idx) => {
+            {dateBars.map((pt, idx) => {
               const x = padLeft + idx * slotW + (slotW - barW) / 2;
-              const h = maxBarVal > 0 ? Math.max(2, (bar.latestPrice / maxBarVal) * barPlotH) : 2;
+              const h = maxBarVal > 0 ? Math.max(2, (pt.price / maxBarVal) * barPlotH) : 2;
               const y = padTop + barPlotH - h;
-              const selected = selectedCounts.includes(bar.count);
+              const isSelected = selectedBarPoint?.date === pt.date;
+              const showTick = idx % barLabelStep === 0 || idx === dateBars.length - 1;
+              const dateLabel = pt.date.length >= 10 ? pt.date.slice(5) : pt.date;
               return (
                 <g
-                  key={bar.count}
+                  key={pt.date}
                   style={{ cursor: 'pointer' }}
-                  onClick={() => onToggleCount(bar.count)}
+                  onClick={() => setSelectedBarDate(pt.date)}
                 >
                   <rect
                     x={x}
                     y={y}
                     width={barW}
                     height={h}
-                    rx={5}
-                    fill={selected ? 'var(--accent)' : 'var(--primary)'}
+                    rx={4}
+                    fill={isSelected ? 'var(--accent)' : 'var(--primary)'}
                   />
-                  <text
-                    x={x + barW / 2}
-                    y={Math.max(13, y - 5)}
-                    fontSize="11"
-                    fontWeight="700"
-                    fill="#0f172a"
-                    textAnchor="middle"
-                  >
-                    ₹{bar.latestPrice}
-                  </text>
-                  <text
-                    x={x + barW / 2}
-                    y={barHeight - 10}
-                    fontSize="11.5"
-                    fontWeight="700"
-                    fill={selected ? 'var(--accent)' : '#334155'}
-                    textAnchor="middle"
-                  >
-                    {bar.count}c
-                  </text>
+                  {dateBars.length <= 14 && (
+                    <text
+                      x={x + barW / 2}
+                      y={Math.max(13, y - 5)}
+                      fontSize="10.5"
+                      fontWeight="700"
+                      fill="#0f172a"
+                      textAnchor="middle"
+                    >
+                      ₹{pt.price}
+                    </text>
+                  )}
+                  {showTick && (
+                    <text
+                      x={x + barW / 2}
+                      y={barHeight - 10}
+                      fontSize="10.5"
+                      fontWeight="700"
+                      fill={isSelected ? 'var(--accent)' : '#334155'}
+                      textAnchor="middle"
+                    >
+                      {dateLabel}
+                    </text>
+                  )}
                 </g>
               );
             })}
@@ -272,14 +329,14 @@ export function CountAnalyticsSection({
         )}
       </div>
 
-      {/* Below Bar Graph: Line Graph (Price Trend) */}
+      {/* Below Bar Graph: Line Graph (Date-Wise Price Trend) */}
       <div className="card stack">
         <h3 style={{ margin: 0, fontSize: 16 }}>
           {t('lineGraphTitle')} {windowLabel ? `(${windowLabel})` : ''}
         </h3>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-          {(bars.length > 0 ? bars.map((b) => b.count) : [100, 90, 80]).map((cnt) => (
+          {availableCounts.map((cnt) => (
             <button
               key={cnt}
               type="button"

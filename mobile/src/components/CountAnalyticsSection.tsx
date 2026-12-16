@@ -43,26 +43,39 @@ export function CountAnalyticsSection({
   );
   const [endDate, setEndDate] = useState(new Date().toISOString().slice(0, 10));
 
-  const bars = analytics?.countBars ?? [];
+  const [barFocusCount, setBarFocusCount] = useState<number>(selectedCounts[0] ?? 100);
+  const [selectedBarDate, setSelectedBarDate] = useState<string | null>(null);
+
+  const countBars = analytics?.countBars ?? [];
   const series = analytics?.lineSeries ?? [];
+  const availableCounts =
+    countBars.length > 0 ? countBars.map((b) => b.count) : [30, 40, 50, 60, 70, 80, 90, 100];
+
+  const activeBarSeries =
+    series.find((s) => s.count === barFocusCount && s.points.length > 0) ||
+    series.find((s) => s.points.length > 0);
+  const dateBars = activeBarSeries?.points ?? [];
+  const activeBarCount = activeBarSeries?.count ?? barFocusCount;
+
   const windowLabel = analytics?.meta
     ? `${analytics.meta.startDate} → ${analytics.meta.endDate}`
     : '';
 
-  // Bar Graph dimensions
+  // Chart dimensions
   const width = 320;
-  const barHeight = 185;
+  const barHeight = 190;
   const padLeft = 36;
   const padRight = 10;
   const padTop = 22;
-  const padBottom = 28;
+  const padBottom = 30;
   const plotW = width - padLeft - padRight;
   const barPlotH = barHeight - padTop - padBottom;
 
-  const barPrices = bars.map((b) => b.latestPrice).filter((p) => p > 0);
+  const barPrices = dateBars.map((p) => p.price).filter((p) => p > 0);
   const maxBarVal = barPrices.length ? Math.max(...barPrices) * 1.12 : 500;
-  const slotW = plotW / Math.max(1, bars.length);
-  const barW = Math.min(26, slotW * 0.62);
+  const slotW = plotW / Math.max(1, dateBars.length);
+  const barW = Math.min(24, Math.max(6, slotW * 0.65));
+  const barLabelStep = Math.max(1, Math.ceil(dateBars.length / 6));
 
   // Line Graph dimensions
   const lineHeight = 195;
@@ -81,6 +94,7 @@ export function CountAnalyticsSection({
     series.find((s) => s.points.length > 0)?.points.map((p) => p.date) ?? [];
 
   const handleRangePress = (key: AnalyticsRange) => {
+    setSelectedBarDate(null);
     if (key === 'custom') {
       setShowCustomInputs(true);
       setShowDateInput(false);
@@ -101,6 +115,7 @@ export function CountAnalyticsSection({
       Alert.alert('Invalid Date', 'Use YYYY-MM-DD format.');
       return;
     }
+    setSelectedBarDate(null);
     onSelectRange('date', singleDate, singleDate);
   };
 
@@ -109,8 +124,21 @@ export function CountAnalyticsSection({
       Alert.alert('Invalid Date', 'Use YYYY-MM-DD format.');
       return;
     }
+    setSelectedBarDate(null);
     onSelectRange('custom', startDate, endDate);
   };
+
+  const handlePickBarCount = (cnt: number) => {
+    setBarFocusCount(cnt);
+    setSelectedBarDate(null);
+    if (!selectedCounts.includes(cnt)) {
+      onToggleCount(cnt);
+    }
+  };
+
+  const selectedBarPoint = selectedBarDate
+    ? dateBars.find((d) => d.date === selectedBarDate)
+    : dateBars[dateBars.length - 1];
 
   return (
     <View style={{ gap: 12 }}>
@@ -188,16 +216,18 @@ export function CountAnalyticsSection({
           <Text style={styles.subHeading}>
             {t('pricesOnDate', { date: analytics.meta.searchedDate })}
           </Text>
-          {analytics.meta.exactDateMatch === false && bars[0]?.latestDate ? (
+          {analytics.meta.exactDateMatch === false && countBars[0]?.latestDate ? (
             <Text style={{ fontSize: 12, color: COLORS.warning, fontWeight: '600' }}>
-              {t('carriedForwardNote', { date: bars[0].latestDate })}
+              {t('carriedForwardNote', { date: countBars[0].latestDate })}
             </Text>
           ) : null}
-          {bars.length === 0 ? (
-            <Text style={styles.empty}>No price records on or before {analytics.meta.searchedDate}.</Text>
+          {countBars.length === 0 ? (
+            <Text style={styles.empty}>
+              No price records on or before {analytics.meta.searchedDate}.
+            </Text>
           ) : (
             <View style={styles.pillRow}>
-              {bars.map((b) => (
+              {countBars.map((b) => (
                 <View
                   key={b.count}
                   style={{
@@ -217,11 +247,41 @@ export function CountAnalyticsSection({
         </View>
       )}
 
-      {/* First: Bar Graph (Count-wise Karnataka Prices) */}
+      {/* First: Bar Graph (Date-Wise Prices for Selected Count) */}
       <View style={styles.card}>
-        <Text style={styles.subHeading}>{t('barGraphTitle')}</Text>
-        {bars.length === 0 ? (
-          <Text style={styles.empty}>No price records in this period.</Text>
+        <View style={styles.rowBetween}>
+          <Text style={styles.subHeading}>
+            {t('barGraphTitle')} ({activeBarCount}c)
+          </Text>
+          {selectedBarPoint ? (
+            <Text style={{ fontSize: 11.5, fontWeight: '700', color: COLORS.accent }}>
+              {selectedBarPoint.date}: ₹{selectedBarPoint.price}
+            </Text>
+          ) : null}
+        </View>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <View style={styles.pillRow}>
+            {availableCounts.map((cnt) => {
+              const active = activeBarCount === cnt;
+              return (
+                <TouchableOpacity
+                  key={cnt}
+                  onPress={() => handlePickBarCount(cnt)}
+                  style={[
+                    styles.pill,
+                    active && { backgroundColor: COLORS.accent, borderColor: COLORS.accent },
+                  ]}
+                >
+                  <Text style={[styles.pillText, active && styles.pillTextActive]}>{cnt}c</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </ScrollView>
+
+        {dateBars.length === 0 ? (
+          <Text style={styles.empty}>No date-wise price records in this period.</Text>
         ) : (
           <Svg width="100%" height={barHeight} viewBox={`0 0 ${width} ${barHeight}`}>
             {[0, 0.5, 1].map((frac) => {
@@ -237,42 +297,48 @@ export function CountAnalyticsSection({
               );
             })}
 
-            {bars.map((bar, idx) => {
+            {dateBars.map((pt, idx) => {
               const x = padLeft + idx * slotW + (slotW - barW) / 2;
-              const h = maxBarVal > 0 ? Math.max(2, (bar.latestPrice / maxBarVal) * barPlotH) : 2;
+              const h = maxBarVal > 0 ? Math.max(2, (pt.price / maxBarVal) * barPlotH) : 2;
               const y = padTop + barPlotH - h;
-              const selected = selectedCounts.includes(bar.count);
+              const isSelected = selectedBarPoint?.date === pt.date;
+              const showTick = idx % barLabelStep === 0 || idx === dateBars.length - 1;
+              const dateLabel = pt.date.length >= 10 ? pt.date.slice(5) : pt.date;
               return (
-                <React.Fragment key={bar.count}>
+                <React.Fragment key={pt.date}>
                   <Rect
                     x={x}
                     y={y}
                     width={barW}
                     height={h}
-                    rx={4}
-                    fill={selected ? COLORS.accent : COLORS.primary}
-                    onPress={() => onToggleCount(bar.count)}
+                    rx={3}
+                    fill={isSelected ? COLORS.accent : COLORS.primary}
+                    onPress={() => setSelectedBarDate(pt.date)}
                   />
-                  <SvgText
-                    x={x + barW / 2}
-                    y={Math.max(11, y - 4)}
-                    fontSize="8.5"
-                    fontWeight="bold"
-                    fill="#0F172A"
-                    textAnchor="middle"
-                  >
-                    ₹{bar.latestPrice}
-                  </SvgText>
-                  <SvgText
-                    x={x + barW / 2}
-                    y={barHeight - 8}
-                    fontSize="9.5"
-                    fontWeight="bold"
-                    fill={selected ? COLORS.accent : '#334155'}
-                    textAnchor="middle"
-                  >
-                    {bar.count}c
-                  </SvgText>
+                  {dateBars.length <= 12 && (
+                    <SvgText
+                      x={x + barW / 2}
+                      y={Math.max(11, y - 4)}
+                      fontSize="8"
+                      fontWeight="bold"
+                      fill="#0F172A"
+                      textAnchor="middle"
+                    >
+                      ₹{pt.price}
+                    </SvgText>
+                  )}
+                  {showTick && (
+                    <SvgText
+                      x={x + barW / 2}
+                      y={barHeight - 8}
+                      fontSize="8.5"
+                      fontWeight="bold"
+                      fill={isSelected ? COLORS.accent : '#334155'}
+                      textAnchor="middle"
+                    >
+                      {dateLabel}
+                    </SvgText>
+                  )}
                 </React.Fragment>
               );
             })}
@@ -280,14 +346,14 @@ export function CountAnalyticsSection({
         )}
       </View>
 
-      {/* Below Bar Graph: Line Graph (Price Trend) */}
+      {/* Below Bar Graph: Line Graph (Date-Wise Price Trend) */}
       <View style={styles.card}>
         <Text style={styles.subHeading}>
           {t('lineGraphTitle')} {windowLabel ? `(${windowLabel})` : ''}
         </Text>
 
         <View style={styles.pillRow}>
-          {(bars.length > 0 ? bars.map((b) => b.count) : [100, 90, 80]).map((cnt) => {
+          {availableCounts.map((cnt) => {
             const active = selectedCounts.includes(cnt);
             return (
               <TouchableOpacity
