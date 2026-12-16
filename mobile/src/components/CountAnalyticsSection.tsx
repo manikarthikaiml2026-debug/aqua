@@ -88,10 +88,10 @@ export function CountAnalyticsSection({
     : '';
 
   const width = 320;
-  const barHeight = 215;
+  const barHeight = 224;
   const padLeft = 40;
   const padRight = 10;
-  const padTop = 30;
+  const padTop = 36;
   const padBottom = 30;
   const plotW = width - padLeft - padRight;
   const barPlotH = barHeight - padTop - padBottom;
@@ -392,10 +392,10 @@ export function CountAnalyticsSection({
                     strokeWidth={isSelected ? 1.8 : 0}
                     onPress={() => setSelectedBarDate(pt.date)}
                   />
-                  {dateBars.length <= 10 && (
+                  {dateBars.length <= 12 && (
                     <SvgText
                       x={x + barW / 2}
-                      y={Math.max(13, y - 6)}
+                      y={Math.max(15, y - 6)}
                       fontSize="10.5"
                       fontWeight="bold"
                       fill={barColor}
@@ -419,6 +419,40 @@ export function CountAnalyticsSection({
                 </React.Fragment>
               );
             })}
+
+            {selectedBarPoint && selectedBarIdx >= 0 && selectedBarDate ? (
+              (() => {
+                const centerX = padLeft + selectedBarIdx * slotW + slotW / 2;
+                const tipW = 92;
+                const tipH = 22;
+                const tipX = Math.max(padLeft, Math.min(width - padRight - tipW, centerX - tipW / 2));
+                const tipY = 3;
+                return (
+                  <>
+                    <Rect
+                      x={tipX}
+                      y={tipY}
+                      width={tipW}
+                      height={tipH}
+                      rx={7}
+                      fill="#FFFFFF"
+                      stroke="#0284C7"
+                      strokeWidth="1.4"
+                    />
+                    <SvgText
+                      x={tipX + tipW / 2}
+                      y={tipY + 14.5}
+                      fontSize="10.5"
+                      fontWeight="bold"
+                      fill="#082744"
+                      textAnchor="middle"
+                    >
+                      {formatDisplayDate(selectedBarPoint.date)} · ₹{selectedBarPoint.price}
+                    </SvgText>
+                  </>
+                );
+              })()
+            ) : null}
           </Svg>
         )}
       </View>

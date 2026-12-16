@@ -69,7 +69,7 @@ export function DrawerMenu({
                 {(
                   [
                     { key: 'analytics', label: 'Analytics', icon: 'bar-chart-outline' },
-                    { key: 'prices', label: 'State Prices', icon: 'pricetag-outline' },
+                    { key: 'prices', label: 'Count Prices', icon: 'pricetag-outline' },
                     { key: 'buyers', label: 'Buyers', icon: 'people-outline' },
                     { key: 'settings', label: 'Settings', icon: 'settings-outline' },
                   ] as const
