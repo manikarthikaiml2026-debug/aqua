@@ -425,7 +425,7 @@ export function AdminWorkspace({
                   }}
                 >
                   <span style={{ fontWeight: 600 }}>
-                    {row.date} · {row.count}c
+                    {row.date.split('-').reverse().join('/')} · {row.count}c
                   </span>
                   <span
                     style={{
@@ -507,7 +507,7 @@ export function AdminWorkspace({
               >
                 <div style={{ fontWeight: 600 }}>{log.summary}</div>
                 <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                  {log.entityType} · {new Date(log.createdAt).toLocaleString()}
+                  {log.entityType} · {new Date(log.createdAt).toLocaleString('en-GB')}
                 </div>
               </div>
             ))}

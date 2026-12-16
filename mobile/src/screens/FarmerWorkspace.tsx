@@ -181,7 +181,7 @@ export function FarmerWorkspace({
                 </Text>
                 <Text style={styles.rateCardDate}>
                   {t('updatedAt')}:{' '}
-                  {updatedAt ? new Date(updatedAt).toLocaleDateString() : new Date().toLocaleDateString()}
+                  {updatedAt ? new Date(updatedAt).toLocaleDateString('en-GB') : new Date().toLocaleDateString('en-GB')}
                 </Text>
               </View>
               <Text style={styles.brandTag}>{t('appName')}</Text>

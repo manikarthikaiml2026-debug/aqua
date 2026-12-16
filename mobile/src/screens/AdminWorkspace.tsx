@@ -425,7 +425,7 @@ export function AdminWorkspace({
                 historyRows.map((row) => (
                   <View key={row._id} style={styles.listRow}>
                     <Text style={styles.listTitle}>
-                      {row.date} · {row.count}c
+                      {row.date.split('-').reverse().join('/')} · {row.count}c
                     </Text>
                     <Text style={styles.badge}>₹{row.price}</Text>
                   </View>
@@ -482,7 +482,7 @@ export function AdminWorkspace({
                 <View key={log._id} style={styles.auditRow}>
                   <Text style={styles.listTitle}>{log.summary}</Text>
                   <Text style={styles.muted}>
-                    {log.entityType} · {new Date(log.createdAt).toLocaleString()}
+                    {log.entityType} · {new Date(log.createdAt).toLocaleString('en-GB')}
                   </Text>
                 </View>
               ))}

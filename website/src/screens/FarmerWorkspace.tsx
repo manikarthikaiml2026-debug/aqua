@@ -183,7 +183,7 @@ export function FarmerWorkspace({
                   </h2>
                   <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
                     {t('updatedAt')}:{' '}
-                    {updatedAt ? new Date(updatedAt).toLocaleDateString() : new Date().toLocaleDateString()}
+                    {updatedAt ? new Date(updatedAt).toLocaleDateString('en-GB') : new Date().toLocaleDateString('en-GB')}
                   </div>
                 </div>
                 <span

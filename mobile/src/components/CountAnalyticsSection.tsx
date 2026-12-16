@@ -20,6 +20,18 @@ const FLAT_COLOR = '#4A3423';
 const LINE_COLORS = ['#4A3423', '#B88933', '#7A542E', '#9A6B1F', '#63412C', '#2F5233'];
 const RANGE_KEYS: AnalyticsRange[] = ['10d', '7d', '1m', '1y', 'date', 'custom'];
 
+function formatDisplayDate(iso: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+    const [y, m, d] = iso.split('-');
+    return `${d}/${m}/${y}`;
+  }
+  if (/^\d{4}-\d{2}$/.test(iso)) {
+    const [y, m] = iso.split('-');
+    return `${m}/${y}`;
+  }
+  return iso;
+}
+
 function getDeltaStats(current: number, previous?: number) {
   if (previous === undefined || previous <= 0) {
     return { diff: 0, pctText: '0.0%', color: FLAT_COLOR };
@@ -72,7 +84,7 @@ export function CountAnalyticsSection({
   const activeBarCount = activeBarSeries?.count ?? barFocusCount;
 
   const windowLabel = analytics?.meta
-    ? `${analytics.meta.startDate} → ${analytics.meta.endDate}`
+    ? `${formatDisplayDate(analytics.meta.startDate)} → ${formatDisplayDate(analytics.meta.endDate)}`
     : '';
 
   // Chart dimensions
@@ -89,7 +101,7 @@ export function CountAnalyticsSection({
   const maxBarVal = barPrices.length ? Math.max(...barPrices) * 1.15 : 500;
   const slotW = plotW / Math.max(1, dateBars.length);
   const barW = Math.min(24, Math.max(6, slotW * 0.65));
-  const barLabelStep = Math.max(1, Math.ceil(dateBars.length / 6));
+  const barLabelStep = Math.max(1, Math.ceil(dateBars.length / 5));
 
   // Line Graph dimensions
   const lineHeight = 195;
@@ -237,11 +249,11 @@ export function CountAnalyticsSection({
       {analytics?.meta?.range === 'date' && analytics.meta.searchedDate && (
         <View style={styles.card}>
           <Text style={styles.subHeading}>
-            {t('pricesOnDate', { date: analytics.meta.searchedDate })}
+            {t('pricesOnDate', { date: formatDisplayDate(analytics.meta.searchedDate) })}
           </Text>
           {analytics.meta.exactDateMatch === false && countBars[0]?.latestDate ? (
             <Text style={{ fontSize: 12, color: COLORS.warning, fontWeight: '600' }}>
-              {t('carriedForwardNote', { date: countBars[0].latestDate })}
+              {t('carriedForwardNote', { date: formatDisplayDate(countBars[0].latestDate) })}
             </Text>
           ) : null}
           {countBars.length === 0 ? (
@@ -300,7 +312,7 @@ export function CountAnalyticsSection({
             ) : null}
             {selectedBarPoint && selectedBarMeta ? (
               <Text style={{ fontSize: 11.5, fontWeight: '700', color: selectedBarMeta.color }}>
-                {selectedBarPoint.date.slice(5)}: ₹{selectedBarPoint.price} ({selectedBarMeta.pctText})
+                {formatDisplayDate(selectedBarPoint.date)}: ₹{selectedBarPoint.price} ({selectedBarMeta.pctText})
               </Text>
             ) : null}
           </View>
@@ -349,7 +361,7 @@ export function CountAnalyticsSection({
               const y = padTop + barPlotH - h;
               const isSelected = selectedBarPoint?.date === pt.date;
               const showTick = idx % barLabelStep === 0 || idx === dateBars.length - 1;
-              const dateLabel = pt.date.length >= 10 ? pt.date.slice(5) : pt.date;
+              const dateLabel = formatDisplayDate(pt.date);
               const prevPrice = idx > 0 ? dateBars[idx - 1].price : undefined;
               const { color: barColor, pctText } = getDeltaStats(pt.price, prevPrice);
               return (
@@ -395,7 +407,7 @@ export function CountAnalyticsSection({
                     <SvgText
                       x={x + barW / 2}
                       y={barHeight - 8}
-                      fontSize="8.5"
+                      fontSize="7"
                       fontWeight="bold"
                       fill={isSelected ? barColor : '#4A3423'}
                       textAnchor="middle"
@@ -509,19 +521,21 @@ export function CountAnalyticsSection({
 
               {sampleDates.length > 0 && (
                 <>
-                  <SvgText x={padLeft} y={lineHeight - 6} fontSize="9" fill="#6E5D4F">
-                    {sampleDates[0].slice(2)}
+                  <SvgText x={padLeft} y={lineHeight - 6} fontSize="8.5" fill="#6E5D4F">
+                    {formatDisplayDate(sampleDates[0])}
                   </SvgText>
                   <SvgText
-                    x={padLeft + plotW / 2 - 16}
+                    x={padLeft + plotW / 2 - 20}
                     y={lineHeight - 6}
-                    fontSize="9"
+                    fontSize="8.5"
                     fill="#6E5D4F"
                   >
-                    {sampleDates[Math.floor(sampleDates.length / 2)]?.slice(2) || ''}
+                    {sampleDates[Math.floor(sampleDates.length / 2)]
+                      ? formatDisplayDate(sampleDates[Math.floor(sampleDates.length / 2)])
+                      : ''}
                   </SvgText>
-                  <SvgText x={width - padRight - 38} y={lineHeight - 6} fontSize="9" fill="#6E5D4F">
-                    {sampleDates[sampleDates.length - 1].slice(2)}
+                  <SvgText x={width - padRight - 46} y={lineHeight - 6} fontSize="8.5" fill="#6E5D4F">
+                    {formatDisplayDate(sampleDates[sampleDates.length - 1])}
                   </SvgText>
                 </>
               )}
