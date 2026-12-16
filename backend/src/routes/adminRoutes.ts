@@ -47,9 +47,10 @@ router.get('/analytics/summary', async (req, res, next) => {
 const priceUpdatesAnalyticsQuerySchema = z.object({
   categoryId: z.string().optional(),
   counts: z.string().optional(),
-  range: z.enum(['7d', '10d', '1m', '1y', 'custom']).optional(),
+  range: z.enum(['7d', '10d', '1m', '1y', 'custom', 'date']).optional(),
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 
 router.get(
@@ -57,12 +58,13 @@ router.get(
   validate(priceUpdatesAnalyticsQuerySchema, 'query'),
   async (req, res, next) => {
     try {
-      const { categoryId, counts, range, startDate, endDate } = req.query as {
+      const { categoryId, counts, range, startDate, endDate, date } = req.query as {
         categoryId?: string;
         counts?: string;
-        range?: '7d' | '10d' | '1m' | '1y' | 'custom';
+        range?: '7d' | '10d' | '1m' | '1y' | 'custom' | 'date';
         startDate?: string;
         endDate?: string;
+        date?: string;
       };
       const parsedCounts = counts
         ? counts
@@ -74,9 +76,10 @@ router.get(
       const data = await analyticsService.getPriceAnalytics({
         categoryId,
         counts: parsedCounts,
-        range: range ?? '10d',
+        range: date ? 'date' : range ?? '10d',
         startDate,
         endDate,
+        date,
       });
       res.json({ success: true, data });
     } catch (err) {

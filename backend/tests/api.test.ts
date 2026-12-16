@@ -222,6 +222,16 @@ describe('AquaPrice Backend API, Middleware, Indexing & Pagination', () => {
     expect(customRes.body.data.lineSeries[0].count).toBe(40);
     expect(customRes.body.data.lineSeries[0].latest).toBe(455);
 
+    // Single particular date search
+    const singleDateRes = await request(app).get(
+      `/api/v1/prices/analytics?range=date&date=${todayStr}&counts=40,50`
+    );
+    expect(singleDateRes.status).toBe(200);
+    expect(singleDateRes.body.data.meta.searchedDate).toBe(todayStr);
+    expect(singleDateRes.body.data.meta.exactDateMatch).toBe(true);
+    expect(singleDateRes.body.data.countBars.find((b: { count: number }) => b.count === 40).latestPrice).toBe(455);
+    expect(singleDateRes.body.data.countBars.find((b: { count: number }) => b.count === 50).latestPrice).toBe(410);
+
     const histRes = await request(app)
       .get(`/api/v1/admin/price-history?region=KA&count=40&startDate=${todayStr}&endDate=${todayStr}`)
       .set('Authorization', `Bearer ${adminToken}`);

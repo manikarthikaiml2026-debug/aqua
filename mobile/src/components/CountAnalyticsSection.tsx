@@ -15,7 +15,7 @@ import { COLORS } from '../theme';
 import { AnalyticsRange, PriceAnalyticsPayload } from '../types';
 
 const LINE_COLORS = ['#0F766E', '#EA580C', '#0284C7', '#7C3AED', '#DC2626', '#16A34A'];
-const RANGE_KEYS: AnalyticsRange[] = ['10d', '7d', '1m', '1y', 'custom'];
+const RANGE_KEYS: AnalyticsRange[] = ['10d', '7d', '1m', '1y', 'date', 'custom'];
 
 interface CountAnalyticsSectionProps {
   analytics: PriceAnalyticsPayload | null;
@@ -36,6 +36,8 @@ export function CountAnalyticsSection({
 }: CountAnalyticsSectionProps) {
   const { t } = useTranslation();
   const [showCustomInputs, setShowCustomInputs] = useState(activeRange === 'custom');
+  const [showDateInput, setShowDateInput] = useState(activeRange === 'date');
+  const [singleDate, setSingleDate] = useState(new Date().toISOString().slice(0, 10));
   const [startDate, setStartDate] = useState(
     new Date(Date.now() - 9 * 86400000).toISOString().slice(0, 10)
   );
@@ -81,10 +83,25 @@ export function CountAnalyticsSection({
   const handleRangePress = (key: AnalyticsRange) => {
     if (key === 'custom') {
       setShowCustomInputs(true);
+      setShowDateInput(false);
+      return;
+    }
+    if (key === 'date') {
+      setShowDateInput(true);
+      setShowCustomInputs(false);
       return;
     }
     setShowCustomInputs(false);
+    setShowDateInput(false);
     onSelectRange(key);
+  };
+
+  const handleSearchSingleDate = () => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(singleDate)) {
+      Alert.alert('Invalid Date', 'Use YYYY-MM-DD format.');
+      return;
+    }
+    onSelectRange('date', singleDate, singleDate);
   };
 
   const handleApplyCustom = () => {
@@ -106,7 +123,10 @@ export function CountAnalyticsSection({
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           <View style={styles.pillRow}>
             {RANGE_KEYS.map((key) => {
-              const active = activeRange === key || (key === 'custom' && showCustomInputs);
+              const active =
+                (activeRange === key && !showCustomInputs && !showDateInput) ||
+                (key === 'custom' && showCustomInputs) ||
+                (key === 'date' && showDateInput);
               return (
                 <TouchableOpacity
                   key={key}
@@ -121,6 +141,23 @@ export function CountAnalyticsSection({
             })}
           </View>
         </ScrollView>
+
+        {showDateInput && (
+          <View style={styles.customRow}>
+            <TextInput
+              style={[styles.input, { flex: 1.5 }]}
+              value={singleDate}
+              onChangeText={setSingleDate}
+              placeholder="YYYY-MM-DD"
+            />
+            <TouchableOpacity
+              style={[styles.applyBtn, { flex: 1, justifyContent: 'center' }]}
+              onPress={handleSearchSingleDate}
+            >
+              <Text style={styles.applyBtnText}>{t('searchDateBtn')}</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {showCustomInputs && (
           <View style={{ gap: 8, marginTop: 4 }}>
@@ -144,6 +181,41 @@ export function CountAnalyticsSection({
           </View>
         )}
       </View>
+
+      {/* Searched Particular Date Price Summary */}
+      {analytics?.meta?.range === 'date' && analytics.meta.searchedDate && (
+        <View style={styles.card}>
+          <Text style={styles.subHeading}>
+            {t('pricesOnDate', { date: analytics.meta.searchedDate })}
+          </Text>
+          {analytics.meta.exactDateMatch === false && bars[0]?.latestDate ? (
+            <Text style={{ fontSize: 12, color: COLORS.warning, fontWeight: '600' }}>
+              {t('carriedForwardNote', { date: bars[0].latestDate })}
+            </Text>
+          ) : null}
+          {bars.length === 0 ? (
+            <Text style={styles.empty}>No price records on or before {analytics.meta.searchedDate}.</Text>
+          ) : (
+            <View style={styles.pillRow}>
+              {bars.map((b) => (
+                <View
+                  key={b.count}
+                  style={{
+                    backgroundColor: COLORS.primaryLight,
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                    borderRadius: 10,
+                  }}
+                >
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: COLORS.primaryDark }}>
+                    {b.count}c: ₹{b.latestPrice}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+      )}
 
       {/* First: Bar Graph (Count-wise Karnataka Prices) */}
       <View style={styles.card}>

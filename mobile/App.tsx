@@ -79,7 +79,9 @@ export default function App() {
           range,
           counts: counts.join(','),
         });
-        if (range === 'custom' && startDate && endDate) {
+        if (range === 'date' && startDate) {
+          params.set('date', startDate);
+        } else if (range === 'custom' && startDate && endDate) {
           params.set('startDate', startDate);
           params.set('endDate', endDate);
         }

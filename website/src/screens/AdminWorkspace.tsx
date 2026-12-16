@@ -136,7 +136,9 @@ export function AdminWorkspace({
             counts: targetCounts.join(','),
           });
           if (selectedPriceCatId) params.set('categoryId', selectedPriceCatId);
-          if (targetRange === 'custom' && opts?.startDate && opts?.endDate) {
+          if (targetRange === 'date' && opts?.startDate) {
+            params.set('date', opts.startDate);
+          } else if (targetRange === 'custom' && opts?.startDate && opts?.endDate) {
             params.set('startDate', opts.startDate);
             params.set('endDate', opts.endDate);
           }

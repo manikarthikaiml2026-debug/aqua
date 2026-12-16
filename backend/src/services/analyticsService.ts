@@ -3,7 +3,7 @@ import { DEFAULT_STATE } from '../config/states';
 import { AuditLog, Buyer, Category, PriceEntry, PriceHistory, SellEvent } from '../models';
 import { AppError } from '../utils/errors';
 
-export type AnalyticsRange = '7d' | '10d' | '1m' | '1y' | 'custom';
+export type AnalyticsRange = '7d' | '10d' | '1m' | '1y' | 'custom' | 'date';
 
 function toDateStr(d: Date): string {
   return d.toISOString().slice(0, 10);
@@ -13,9 +13,17 @@ export function resolveAnalyticsDateWindow(params: {
   range: AnalyticsRange;
   startDate?: string;
   endDate?: string;
+  date?: string;
 }): { startDateStr: string; endDateStr: string } {
   const now = new Date();
   const endDateStr = toDateStr(now);
+
+  if (params.range === 'date') {
+    if (!params.date) {
+      throw new AppError(400, 'date (YYYY-MM-DD) is required for single-date lookup', 'INVALID_DATE');
+    }
+    return { startDateStr: params.date, endDateStr: params.date };
+  }
 
   if (params.range === 'custom') {
     if (!params.startDate || !params.endDate) {
@@ -31,7 +39,7 @@ export function resolveAnalyticsDateWindow(params: {
     return { startDateStr: params.startDate, endDateStr: params.endDate };
   }
 
-  const daysMap: Record<Exclude<AnalyticsRange, 'custom'>, number> = {
+  const daysMap: Record<'7d' | '10d' | '1m' | '1y', number> = {
     '7d': 7,
     '10d': 10,
     '1m': 30,
@@ -53,13 +61,15 @@ export async function getPriceAnalytics(params: {
   range?: AnalyticsRange;
   startDate?: string;
   endDate?: string;
+  date?: string;
 }) {
-  const range: AnalyticsRange = params.range ?? '10d';
+  const range: AnalyticsRange = params.date ? 'date' : params.range ?? '10d';
   const region = DEFAULT_STATE.code;
   const { startDateStr, endDateStr } = resolveAnalyticsDateWindow({
     range,
     startDate: params.startDate,
     endDate: params.endDate,
+    date: params.date,
   });
 
   let categoryObjectId: Types.ObjectId | null = null;
@@ -95,7 +105,7 @@ export async function getPriceAnalytics(params: {
   };
 
   // Bar graph: aggregates each shrimp count (30..100) across the selected time period
-  const barAgg = await PriceHistory.aggregate([
+  let barAgg = await PriceHistory.aggregate([
     { $match: baseMatch },
     { $sort: { date: 1 } },
     {
@@ -111,6 +121,34 @@ export async function getPriceAnalytics(params: {
     },
     { $sort: { _id: 1 } },
   ]);
+
+  let exactDateMatch = true;
+  if (range === 'date' && barAgg.length === 0) {
+    exactDateMatch = false;
+    // Carry forward the latest effective price on or before the searched date
+    barAgg = await PriceHistory.aggregate([
+      {
+        $match: {
+          categoryId: categoryObjectId,
+          region,
+          date: { $lte: startDateStr },
+        },
+      },
+      { $sort: { date: 1 } },
+      {
+        $group: {
+          _id: '$count',
+          latestPrice: { $last: '$price' },
+          latestDate: { $last: '$date' },
+          avgPrice: { $last: '$price' },
+          minPrice: { $last: '$price' },
+          maxPrice: { $last: '$price' },
+          updateCount: { $sum: 1 },
+        },
+      },
+      { $sort: { _id: 1 } },
+    ]);
+  }
 
   const countBars = barAgg.map((row) => ({
     count: Number(row._id),
@@ -173,6 +211,8 @@ export async function getPriceAnalytics(params: {
       range,
       startDate: startDateStr,
       endDate: endDateStr,
+      searchedDate: range === 'date' ? startDateStr : undefined,
+      exactDateMatch: range === 'date' ? exactDateMatch : undefined,
       region,
       stateName: DEFAULT_STATE.name,
       categoryId: String(categoryObjectId),

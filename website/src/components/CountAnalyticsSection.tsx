@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { AnalyticsRange, PriceAnalyticsPayload } from '../types';
 
 const LINE_COLORS = ['#0f766e', '#ea580c', '#0284c7', '#7c3aed', '#dc2626', '#16a34a'];
-const RANGE_KEYS: AnalyticsRange[] = ['10d', '7d', '1m', '1y', 'custom'];
+const RANGE_KEYS: AnalyticsRange[] = ['10d', '7d', '1m', '1y', 'date', 'custom'];
 
 interface CountAnalyticsSectionProps {
   analytics: PriceAnalyticsPayload | null;
@@ -24,6 +24,8 @@ export function CountAnalyticsSection({
 }: CountAnalyticsSectionProps) {
   const { t } = useTranslation();
   const [showCustomInputs, setShowCustomInputs] = useState(activeRange === 'custom');
+  const [showDateInput, setShowDateInput] = useState(activeRange === 'date');
+  const [singleDate, setSingleDate] = useState(new Date().toISOString().slice(0, 10));
   const [startDate, setStartDate] = useState(
     new Date(Date.now() - 9 * 86400000).toISOString().slice(0, 10)
   );
@@ -67,10 +69,25 @@ export function CountAnalyticsSection({
   const handleRangeClick = (key: AnalyticsRange) => {
     if (key === 'custom') {
       setShowCustomInputs(true);
+      setShowDateInput(false);
+      return;
+    }
+    if (key === 'date') {
+      setShowDateInput(true);
+      setShowCustomInputs(false);
       return;
     }
     setShowCustomInputs(false);
+    setShowDateInput(false);
     onSelectRange(key);
+  };
+
+  const handleSearchSingleDate = () => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(singleDate)) {
+      window.alert('Please enter a date in YYYY-MM-DD format.');
+      return;
+    }
+    onSelectRange('date', singleDate, singleDate);
   };
 
   const handleApplyCustom = () => {
@@ -95,7 +112,10 @@ export function CountAnalyticsSection({
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           {RANGE_KEYS.map((key) => {
-            const active = activeRange === key || (key === 'custom' && showCustomInputs);
+            const active =
+              (activeRange === key && !showCustomInputs && !showDateInput) ||
+              (key === 'custom' && showCustomInputs) ||
+              (key === 'date' && showDateInput);
             return (
               <button
                 key={key}
@@ -108,6 +128,21 @@ export function CountAnalyticsSection({
             );
           })}
         </div>
+
+        {showDateInput && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <input
+              className="input"
+              style={{ width: 175 }}
+              type="date"
+              value={singleDate}
+              onChange={(e) => setSingleDate(e.target.value)}
+            />
+            <button type="button" className="btn btn-primary" onClick={handleSearchSingleDate}>
+              {t('searchDateBtn')}
+            </button>
+          </div>
+        )}
 
         {showCustomInputs && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
@@ -131,6 +166,43 @@ export function CountAnalyticsSection({
           </div>
         )}
       </div>
+
+      {/* Searched Particular Date Price Summary */}
+      {analytics?.meta?.range === 'date' && analytics.meta.searchedDate && (
+        <div className="card stack">
+          <h3 style={{ margin: 0, fontSize: 16 }}>
+            {t('pricesOnDate', { date: analytics.meta.searchedDate })}
+          </h3>
+          {analytics.meta.exactDateMatch === false && bars[0]?.latestDate && (
+            <div style={{ fontSize: 12.5, color: 'var(--warning)', fontWeight: 600 }}>
+              {t('carriedForwardNote', { date: bars[0].latestDate })}
+            </div>
+          )}
+          {bars.length === 0 ? (
+            <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+              No price records on or before {analytics.meta.searchedDate}.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {bars.map((b) => (
+                <div
+                  key={b.count}
+                  style={{
+                    background: 'var(--primary-light)',
+                    color: 'var(--primary-dark)',
+                    padding: '6px 12px',
+                    borderRadius: 10,
+                    fontSize: 13,
+                    fontWeight: 700,
+                  }}
+                >
+                  {b.count}c: ₹{b.latestPrice}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* First: Bar Graph (Karnataka Count-Wise Prices) */}
       <div className="card stack">

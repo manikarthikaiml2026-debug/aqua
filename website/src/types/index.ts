@@ -4,7 +4,7 @@ export type CategoryType = 'price_list' | 'buyers' | 'calculator';
 
 export type AdminSection = 'analytics' | 'prices' | 'buyers' | 'settings';
 
-export type AnalyticsRange = '7d' | '10d' | '1m' | '1y' | 'custom';
+export type AnalyticsRange = '7d' | '10d' | '1m' | '1y' | 'custom' | 'date';
 
 export interface LocalizedLabel {
   en: string;
@@ -61,6 +61,8 @@ export interface PriceAnalyticsPayload {
     range: AnalyticsRange;
     startDate: string;
     endDate: string;
+    searchedDate?: string;
+    exactDateMatch?: boolean;
     region: string;
     stateName: string;
     categoryId?: string;
