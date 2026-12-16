@@ -179,7 +179,9 @@ export function FarmerWorkspace({
               >
                 <div>
                   <h2 style={{ margin: 0, fontSize: 18 }}>
-                    {categoryTitle} · {t('karnatakaLabel')}
+                    {!activeCategory || activeCategory.slug === 'prawns-buyers'
+                      ? t('prawnsPriceLive')
+                      : `${categoryTitle} · ${t('karnatakaLabel')}`}
                   </h2>
                   <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
                     {t('updatedAt')}:{' '}

@@ -177,7 +177,9 @@ export function FarmerWorkspace({
             <View style={styles.rateCardHeader}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.rateCardTitle}>
-                  {categoryTitle} · {t('karnatakaLabel')}
+                  {!activeCategory || activeCategory.slug === 'prawns-buyers'
+                    ? t('prawnsPriceLive')
+                    : `${categoryTitle} · ${t('karnatakaLabel')}`}
                 </Text>
                 <Text style={styles.rateCardDate}>
                   {t('updatedAt')}:{' '}
