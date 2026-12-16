@@ -77,16 +77,16 @@ export function CountAnalyticsSection({
 
   // Chart dimensions
   const width = 320;
-  const barHeight = 190;
-  const padLeft = 36;
+  const barHeight = 205;
+  const padLeft = 40;
   const padRight = 10;
-  const padTop = 22;
+  const padTop = 30;
   const padBottom = 30;
   const plotW = width - padLeft - padRight;
   const barPlotH = barHeight - padTop - padBottom;
 
   const barPrices = dateBars.map((p) => p.price).filter((p) => p > 0);
-  const maxBarVal = barPrices.length ? Math.max(...barPrices) * 1.12 : 500;
+  const maxBarVal = barPrices.length ? Math.max(...barPrices) * 1.15 : 500;
   const slotW = plotW / Math.max(1, dateBars.length);
   const barW = Math.min(24, Math.max(6, slotW * 0.65));
   const barLabelStep = Math.max(1, Math.ceil(dateBars.length / 6));
@@ -336,7 +336,7 @@ export function CountAnalyticsSection({
               return (
                 <React.Fragment key={frac}>
                   <Line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#E3D5BA" />
-                  <SvgText x={2} y={y + 4} fontSize="9" fill="#6E5D4F">
+                  <SvgText x={4} y={y + 4} fontSize="9" fill="#6E5D4F">
                     ₹{labelVal}
                   </SvgText>
                 </React.Fragment>
@@ -366,17 +366,30 @@ export function CountAnalyticsSection({
                     onPress={() => setSelectedBarDate(pt.date)}
                   />
                   {dateBars.length <= 10 && (
-                    <SvgText
-                      x={x + barW / 2}
-                      y={Math.max(11, y - 4)}
-                      fontSize="7.5"
-                      fontWeight="bold"
-                      fill={barColor}
-                      textAnchor="middle"
-                    >
-                      ₹{pt.price}
-                      {idx > 0 ? ` (${pctText})` : ''}
-                    </SvgText>
+                    <>
+                      <SvgText
+                        x={x + barW / 2}
+                        y={Math.max(10, y - 13)}
+                        fontSize="7.5"
+                        fontWeight="bold"
+                        fill={barColor}
+                        textAnchor="middle"
+                      >
+                        ₹{pt.price}
+                      </SvgText>
+                      {idx > 0 && (
+                        <SvgText
+                          x={x + barW / 2}
+                          y={Math.max(18, y - 3)}
+                          fontSize="6.5"
+                          fontWeight="bold"
+                          fill={barColor}
+                          textAnchor="middle"
+                        >
+                          {pctText}
+                        </SvgText>
+                      )}
+                    </>
                   )}
                   {showTick && (
                     <SvgText
@@ -429,7 +442,7 @@ export function CountAnalyticsSection({
                 return (
                   <React.Fragment key={frac}>
                     <Line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#E3D5BA" />
-                    <SvgText x={2} y={y + 4} fontSize="9" fill="#6E5D4F">
+                    <SvgText x={4} y={y + 4} fontSize="9" fill="#6E5D4F">
                       ₹{labelVal}
                     </SvgText>
                   </React.Fragment>

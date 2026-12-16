@@ -64,16 +64,16 @@ export function CountAnalyticsSection({
     : '';
 
   const width = 600;
-  const barHeight = 225;
-  const padLeft = 44;
+  const barHeight = 240;
+  const padLeft = 48;
   const padRight = 16;
-  const padTop = 24;
+  const padTop = 36;
   const padBottom = 34;
   const plotW = width - padLeft - padRight;
   const barPlotH = barHeight - padTop - padBottom;
 
   const barPrices = dateBars.map((p) => p.price).filter((p) => p > 0);
-  const maxBarVal = barPrices.length ? Math.max(...barPrices) * 1.12 : 500;
+  const maxBarVal = barPrices.length ? Math.max(...barPrices) * 1.15 : 500;
   const slotW = plotW / Math.max(1, dateBars.length);
   const barW = Math.min(40, Math.max(10, slotW * 0.62));
   const barLabelStep = Math.max(1, Math.ceil(dateBars.length / 10));
@@ -308,14 +308,14 @@ export function CountAnalyticsSection({
             No date-wise price records in this period.
           </div>
         ) : (
-          <svg width="100%" viewBox={`0 0 ${width} ${barHeight}`} style={{ maxHeight: 245 }}>
+          <svg width="100%" viewBox={`0 0 ${width} ${barHeight}`} style={{ maxHeight: 260 }}>
             {[0, 0.5, 1].map((frac) => {
               const y = padTop + frac * barPlotH;
               const labelVal = Math.round(maxBarVal * (1 - frac));
               return (
                 <g key={frac}>
                   <line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#e3d5ba" />
-                  <text x={4} y={y + 4} fontSize="11" fill="#6e5d4f">
+                  <text x={6} y={y + 4} fontSize="11" fill="#6e5d4f">
                     ₹{labelVal}
                   </text>
                 </g>
@@ -348,17 +348,30 @@ export function CountAnalyticsSection({
                     strokeWidth={isSelected ? 2 : 0}
                   />
                   {dateBars.length <= 12 && (
-                    <text
-                      x={x + barW / 2}
-                      y={Math.max(12, y - 5)}
-                      fontSize="10"
-                      fontWeight="700"
-                      fill={barColor}
-                      textAnchor="middle"
-                    >
-                      ₹{pt.price}
-                      {idx > 0 ? ` (${pctText})` : ''}
-                    </text>
+                    <>
+                      <text
+                        x={x + barW / 2}
+                        y={Math.max(12, y - 16)}
+                        fontSize="10.5"
+                        fontWeight="700"
+                        fill={barColor}
+                        textAnchor="middle"
+                      >
+                        ₹{pt.price}
+                      </text>
+                      {idx > 0 && (
+                        <text
+                          x={x + barW / 2}
+                          y={Math.max(22, y - 5)}
+                          fontSize="9"
+                          fontWeight="700"
+                          fill={barColor}
+                          textAnchor="middle"
+                        >
+                          {pctText}
+                        </text>
+                      )}
+                    </>
                   )}
                   {showTick && (
                     <text
@@ -411,7 +424,7 @@ export function CountAnalyticsSection({
                 return (
                   <g key={frac}>
                     <line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#e3d5ba" />
-                    <text x={4} y={y + 4} fontSize="11" fill="#6e5d4f">
+                    <text x={6} y={y + 4} fontSize="11" fill="#6e5d4f">
                       ₹{labelVal}
                     </text>
                   </g>
