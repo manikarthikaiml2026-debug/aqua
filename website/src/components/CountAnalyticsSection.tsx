@@ -689,8 +689,11 @@ export function CountAnalyticsSection({
               {activeLineIdx >= 0 && activeLineEntries.length > 0 && activeLineDate && (
                 (() => {
                   const pointX = getX(activeLineIdx, sampleDates.length);
-                  const tipW = 138;
-                  const tipH = 26 + activeLineEntries.length * 21;
+                  const cols = activeLineEntries.length > 6 ? 2 : 1;
+                  const rows = Math.ceil(activeLineEntries.length / cols);
+                  const colW = 120;
+                  const tipW = cols === 2 ? 252 : 138;
+                  const tipH = 26 + rows * 20 + 6;
                   const tipX =
                     pointX + 12 + tipW <= width - 6
                       ? pointX + 12
@@ -717,18 +720,22 @@ export function CountAnalyticsSection({
                       >
                         {formatDisplayDate(activeLineDate)}
                       </text>
-                      {activeLineEntries.map((entry, i) => (
-                        <text
-                          key={entry.count}
-                          x={tipX + 10}
-                          y={tipY + 37 + i * 20}
-                          fontSize="14.5"
-                          fontWeight="800"
-                          fill={entry.color}
-                        >
-                          {formatCount(entry.count)}c: ₹{entry.price}
-                        </text>
-                      ))}
+                      {activeLineEntries.map((entry, i) => {
+                        const colIdx = Math.floor(i / rows);
+                        const rowIdx = i % rows;
+                        return (
+                          <text
+                            key={entry.count}
+                            x={tipX + 10 + colIdx * colW}
+                            y={tipY + 37 + rowIdx * 20}
+                            fontSize={cols === 2 ? '13' : '14.5'}
+                            fontWeight="800"
+                            fill={entry.color}
+                          >
+                            {formatCount(entry.count)}c: ₹{entry.price}
+                          </text>
+                        );
+                      })}
                     </g>
                   );
                 })()

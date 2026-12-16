@@ -111,7 +111,7 @@ export function BuyersModal({
                     border: '1px solid var(--border)',
                     borderRadius: 12,
                     padding: 14,
-                    background: '#f3ede0',
+                    background: 'var(--surface)',
                   }}
                 >
                   <div style={{ fontSize: 16, fontWeight: 700 }}>{buyer.name}</div>
