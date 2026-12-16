@@ -80,7 +80,7 @@ export function CountAnalyticsSection({
   const activeBarSeries =
     series.find((s) => s.count === barFocusCount && s.points.length > 0) ||
     series.find((s) => s.points.length > 0);
-  const dateBars = activeBarSeries?.points ?? [];
+  const dateBars = [...(activeBarSeries?.points ?? [])].reverse();
   const activeBarCount = activeBarSeries?.count ?? barFocusCount;
 
   const windowLabel = analytics?.meta
@@ -166,9 +166,14 @@ export function CountAnalyticsSection({
 
   const selectedBarIdx = selectedBarDate
     ? dateBars.findIndex((d) => d.date === selectedBarDate)
-    : dateBars.length - 1;
+    : dateBars.length > 0
+      ? 0
+      : -1;
   const selectedBarPoint = selectedBarIdx >= 0 ? dateBars[selectedBarIdx] : undefined;
-  const selectedBarPrev = selectedBarIdx > 0 ? dateBars[selectedBarIdx - 1] : undefined;
+  const selectedBarPrev =
+    selectedBarIdx >= 0 && selectedBarIdx + 1 < dateBars.length
+      ? dateBars[selectedBarIdx + 1]
+      : undefined;
   const selectedBarColor = selectedBarPoint
     ? getTrendColor(selectedBarPoint.price, selectedBarPrev?.price)
     : FLAT_COLOR;
@@ -364,7 +369,7 @@ export function CountAnalyticsSection({
               const isSelected = selectedBarPoint?.date === pt.date;
               const showTick = idx % barLabelStep === 0 || idx === dateBars.length - 1;
               const dateLabel = formatDisplayDate(pt.date);
-              const prevPrice = idx > 0 ? dateBars[idx - 1].price : undefined;
+              const prevPrice = idx + 1 < dateBars.length ? dateBars[idx + 1].price : undefined;
               const barColor = getTrendColor(pt.price, prevPrice);
               return (
                 <React.Fragment key={pt.date}>
