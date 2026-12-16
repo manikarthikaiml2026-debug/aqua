@@ -25,8 +25,11 @@ export async function getLivePrices(params: { categoryId?: string; region?: stri
   }
 
   const [category, items] = await Promise.all([
-    Category.findById(categoryObjectId).lean(),
-    PriceEntry.find({ categoryId: categoryObjectId, region }).sort({ count: 1 }).lean(),
+    Category.findById(categoryObjectId).select('-__v').lean(),
+    PriceEntry.find({ categoryId: categoryObjectId, region })
+      .select('-updatedBy -__v')
+      .sort({ count: 1 })
+      .lean(),
   ]);
 
   const latestUpdatedAt =

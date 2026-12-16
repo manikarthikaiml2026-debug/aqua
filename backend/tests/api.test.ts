@@ -60,7 +60,7 @@ describe('AquaPrice Backend API, Middleware, Indexing & Pagination', () => {
     expect(userPlan).not.toContain('"stage":"COLLSCAN"');
 
     const trendExplain = await PriceHistory.collection
-      .find({ region: 'AP', count: { $in: [100, 90, 80] }, date: { $gte: '2026-01-01' } })
+      .find({ region: 'KA', count: { $in: [100, 90, 80] }, date: { $gte: '2026-01-01' } })
       .explain('executionStats');
     const trendPlan = JSON.stringify(trendExplain);
     expect(trendPlan).toContain('IXSCAN');
@@ -107,30 +107,26 @@ describe('AquaPrice Backend API, Middleware, Indexing & Pagination', () => {
     expect(farmerAttempt.status).toBe(403);
   });
 
-  it('returns states, seeded categories, state-wise count prices, and 10-day price trend (100, 90, 80)', async () => {
+  it('returns Karnataka (KA) count prices without leaking updatedBy and removes weather/states', async () => {
+    const weatherRes = await request(app).get('/api/v1/weather');
+    expect(weatherRes.status).toBe(404);
     const statesRes = await request(app).get('/api/v1/states');
-    expect(statesRes.status).toBe(200);
-    expect(statesRes.body.data.some((s: { code: string }) => s.code === 'AP')).toBe(true);
-    expect(statesRes.body.data.some((s: { code: string }) => s.code === 'KA')).toBe(true);
+    expect(statesRes.status).toBe(404);
 
     const catRes = await request(app).get('/api/v1/categories');
     expect(catRes.status).toBe(200);
     expect(catRes.body.data.length).toBeGreaterThanOrEqual(3);
     prawnsCategoryId = catRes.body.data[0]._id;
 
-    const apRes = await request(app).get(`/api/v1/prices?categoryId=${prawnsCategoryId}&region=AP`);
-    const kaRes = await request(app).get(`/api/v1/prices?categoryId=${prawnsCategoryId}&region=KA`);
-    expect(apRes.status).toBe(200);
+    const kaRes = await request(app).get(`/api/v1/prices?categoryId=${prawnsCategoryId}`);
     expect(kaRes.status).toBe(200);
-    expect(apRes.body.data.region).toBe('AP');
     expect(kaRes.body.data.region).toBe('KA');
-    const ap40 = apRes.body.data.items.find((i: { count: number }) => i.count === 40);
-    const ka40 = kaRes.body.data.items.find((i: { count: number }) => i.count === 40);
-    expect(ap40).toBeTruthy();
-    expect(ka40.price).toBe(ap40.price + 10);
+    expect(kaRes.body.data.items.some((i: { count: number }) => i.count === 40)).toBe(true);
+    // Ensure admin updatedBy ID is not leaked on public prices
+    expect(kaRes.body.data.items[0].updatedBy).toBeUndefined();
 
     const trendRes = await request(app).get(
-      `/api/v1/prices/trend?categoryId=${prawnsCategoryId}&counts=100,90,80&days=10&region=KA`
+      `/api/v1/prices/trend?categoryId=${prawnsCategoryId}&counts=100,90,80&days=10`
     );
     expect(trendRes.status).toBe(200);
     expect(trendRes.body.data.region).toBe('KA');
@@ -138,13 +134,12 @@ describe('AquaPrice Backend API, Middleware, Indexing & Pagination', () => {
     expect(trendRes.body.data.series[0].points).toHaveLength(10);
   });
 
-  it('supports admin state-wise bulk price updates, buyer CRUD with pagination, and sell click analytics', async () => {
+  it('supports admin Karnataka bulk price updates, buyer CRUD with pagination, and sell click analytics', async () => {
     const updateRes = await request(app)
       .put('/api/v1/admin/prices/bulk')
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         categoryId: prawnsCategoryId,
-        region: 'KA',
         items: [
           { count: 40, price: 455 },
           { count: 50, price: 410 },
@@ -154,10 +149,6 @@ describe('AquaPrice Backend API, Middleware, Indexing & Pagination', () => {
     expect(updateRes.body.data.region).toBe('KA');
     expect(updateRes.body.data.items.find((i: { count: number }) => i.count === 40).price).toBe(455);
 
-    // Ensure AP price remained independent
-    const apVerify = await request(app).get(`/api/v1/prices?categoryId=${prawnsCategoryId}&region=AP`);
-    expect(apVerify.body.data.items.find((i: { count: number }) => i.count === 40).price).toBe(420);
-
     const addBuyerRes = await request(app)
       .post('/api/v1/admin/buyers')
       .set('Authorization', `Bearer ${adminToken}`)
@@ -166,7 +157,7 @@ describe('AquaPrice Backend API, Middleware, Indexing & Pagination', () => {
         name: 'Buyer Test Marine',
         phone: '+919800012345',
         whatsappNumber: '919800012345',
-        address: 'Plot 8, Amalapuram, AP',
+        address: 'Port Road, Mangaluru, Karnataka',
       });
     expect(addBuyerRes.status).toBe(201);
     createdBuyerId = addBuyerRes.body.data._id;
@@ -202,25 +193,33 @@ describe('AquaPrice Backend API, Middleware, Indexing & Pagination', () => {
     expect(summary.body.data.whatsappClicks).toBeGreaterThanOrEqual(1);
   });
 
-  it('returns state-wise bar and line analytics for 7d, 10d, 1m, 1y, and custom ranges', async () => {
+  it('returns Karnataka count-wise bar & line analytics (10d default + 7d/1m/1y/custom) for both users and admin without data leaks', async () => {
+    // Public user endpoint defaults to 10d
+    const publicDefaultRes = await request(app).get('/api/v1/prices/analytics');
+    expect(publicDefaultRes.status).toBe(200);
+    expect(publicDefaultRes.body.data.meta.range).toBe('10d');
+    expect(publicDefaultRes.body.data.meta.region).toBe('KA');
+    expect(publicDefaultRes.body.data.countBars.length).toBeGreaterThanOrEqual(8);
+    expect(publicDefaultRes.body.data.lineSeries.length).toBeGreaterThanOrEqual(3);
+    expect(JSON.stringify(publicDefaultRes.body)).not.toContain('updatedBy');
+    expect(JSON.stringify(publicDefaultRes.body)).not.toContain('adminId');
+
     for (const range of ['7d', '10d', '1m', '1y'] as const) {
-      const res = await request(app)
-        .get(`/api/v1/admin/analytics/price-updates?range=${range}&count=40&region=ALL`)
+      const adminRes = await request(app)
+        .get(`/api/v1/admin/analytics/price-updates?range=${range}&counts=100,90,80`)
         .set('Authorization', `Bearer ${adminToken}`);
-      expect(res.status).toBe(200);
-      expect(res.body.data.stateBars.length).toBeGreaterThanOrEqual(6);
-      expect(res.body.data.lineSeries.length).toBeGreaterThanOrEqual(1);
+      expect(adminRes.status).toBe(200);
+      expect(adminRes.body.data.countBars.length).toBeGreaterThanOrEqual(8);
+      expect(adminRes.body.data.lineSeries).toHaveLength(3);
     }
 
     const todayStr = new Date().toISOString().slice(0, 10);
-    const customRes = await request(app)
-      .get(
-        `/api/v1/admin/analytics/price-updates?range=custom&startDate=${todayStr}&endDate=${todayStr}&count=40&region=KA`
-      )
-      .set('Authorization', `Bearer ${adminToken}`);
+    const customRes = await request(app).get(
+      `/api/v1/prices/analytics?range=custom&startDate=${todayStr}&endDate=${todayStr}&counts=40`
+    );
     expect(customRes.status).toBe(200);
     expect(customRes.body.data.lineSeries).toHaveLength(1);
-    expect(customRes.body.data.lineSeries[0].region).toBe('KA');
+    expect(customRes.body.data.lineSeries[0].count).toBe(40);
     expect(customRes.body.data.lineSeries[0].latest).toBe(455);
 
     const histRes = await request(app)
@@ -228,23 +227,6 @@ describe('AquaPrice Backend API, Middleware, Indexing & Pagination', () => {
       .set('Authorization', `Bearer ${adminToken}`);
     expect(histRes.status).toBe(200);
     expect(histRes.body.data[0].price).toBe(455);
-  });
-
-  it('masks Weather API key on admin settings read', async () => {
-    const putWeather = await request(app)
-      .put('/api/v1/admin/settings/weather')
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({
-        provider: 'openweathermap',
-        apiUrl: 'https://api.openweathermap.org/data/2.5/weather',
-        apiKey: 'secret_weather_api_key_999',
-        defaultLat: 16.5449,
-        defaultLon: 81.5212,
-        locationName: 'Bhimavaram',
-      });
-    expect(putWeather.status).toBe(200);
-    expect(putWeather.body.data.hasApiKey).toBe(true);
-    expect(putWeather.body.data.maskedApiKey).not.toContain('999');
   });
 
   it('dispatches Resend emails on forgot-password and account deletion', async () => {

@@ -6,9 +6,6 @@ export interface ILocalizedLabel {
   en: string;
   te?: string;
   kn?: string;
-  hi?: string;
-  ta?: string;
-  ml?: string;
 }
 
 export interface ICategory extends Document {
@@ -27,9 +24,6 @@ const localizedLabelSchema = new Schema<ILocalizedLabel>(
     en: { type: String, required: true, trim: true },
     te: { type: String, trim: true },
     kn: { type: String, trim: true },
-    hi: { type: String, trim: true },
-    ta: { type: String, trim: true },
-    ml: { type: String, trim: true },
   },
   { _id: false }
 );

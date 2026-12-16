@@ -1,6 +1,6 @@
 # AquaPrice — Aquaculture Price & Buyer Connect Platform
 
-A React Native (Expo) mobile application with a Node.js + Express + MongoDB backend supporting both **Farmers** (open browse, count-wise shrimp/prawn rates, 10-day price trends, 6 regional languages, pond weather, calculator, rate-card screenshot sharing, and direct Call/WhatsApp buyer connect) and **Admin** (hidden single-login access, daily price updates, dynamic menu categories, buyer directory, Weather API settings, Resend email integration, and server-side paginated analytics).
+A React Native (Expo) mobile application and React JS website with a Node.js + Express + MongoDB backend supporting both **Farmers** (open browse for Karnataka, count-wise shrimp/prawn rates, Bar & Line analytics defaulting to 10 days with lazy-loaded 1W/1M/1Y/Custom ranges, 3 regional languages — English, Telugu, Kannada — calculator, rate-card screenshot sharing, and direct Call/WhatsApp buyer connect) and **Admin** (hidden single-login access, daily Karnataka price updates, dynamic menu categories, buyer directory, Resend email integration, and server-side paginated analytics).
 
 ## Quick Start
 
@@ -9,7 +9,7 @@ A React Native (Expo) mobile application with a Node.js + Express + MongoDB back
    - `MONGO_URI` (local MongoDB or MongoDB Atlas URI)
    - `ADMIN_EMAIL` and `ADMIN_PASSWORD` (your hidden admin credentials)
    - `RESEND_API_KEY` and `RESEND_FROM_EMAIL` (for password reset OTP and account-deletion emails)
-   - `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `SETTINGS_ENCRYPTION_KEY`
+   - `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET`
 2. Install & seed:
    ```powershell
    cd backend
@@ -38,11 +38,11 @@ A React Native (Expo) mobile application with a Node.js + Express + MongoDB back
    npm.cmd install
    npm.cmd run dev
    ```
-3. Open `http://localhost:5173` in your browser. Logging in with your configured `ADMIN_EMAIL` and `ADMIN_PASSWORD` opens the Admin Workspace (with Sidebar Analytics, Bar & Line graphs, State-Wise Price Editor, Buyers, and Settings).
+3. Open `http://localhost:5173` in your browser. Logging in with your configured `ADMIN_EMAIL` and `ADMIN_PASSWORD` opens the Admin Workspace (with Sidebar Analytics, Bar & Line graphs, Karnataka Price Editor, Buyers, and Settings).
 
 ### 4. Deploying on Vercel (Backend + Website)
 - **Backend project** (Root Directory: `backend`, configured with [backend/vercel.json](backend/vercel.json) and [backend/api/index.ts](backend/api/index.ts)):
-  - Add Environment Variables in Vercel: `MONGO_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `SETTINGS_ENCRYPTION_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `CORS_ORIGIN=*`.
+  - Add Environment Variables in Vercel: `MONGO_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `CORS_ORIGIN=*`.
   - In **MongoDB Atlas -> Network Access**, allow `0.0.0.0/0` so Vercel serverless functions can connect.
 - **Website project** (Root Directory: `website`, configured with [website/vercel.json](website/vercel.json)):
   - Add Environment Variable in Vercel: `VITE_API_URL=https://<your-backend-vercel-domain>/api/v1`.

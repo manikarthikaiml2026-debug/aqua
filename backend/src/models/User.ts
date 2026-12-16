@@ -1,7 +1,7 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
 export type UserRole = 'farmer' | 'admin';
-export type SupportedLanguage = 'en' | 'te' | 'kn' | 'hi' | 'ta' | 'ml';
+export type SupportedLanguage = 'en' | 'te' | 'kn';
 
 export interface IUser extends Document {
   email?: string;
@@ -25,7 +25,7 @@ const userSchema = new Schema<IUser>(
     role: { type: String, enum: ['farmer', 'admin'], default: 'farmer', required: true },
     language: {
       type: String,
-      enum: ['en', 'te', 'kn', 'hi', 'ta', 'ml'],
+      enum: ['en', 'te', 'kn'],
       default: 'en',
     },
     isActive: { type: Boolean, default: true },

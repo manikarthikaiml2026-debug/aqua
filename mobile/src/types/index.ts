@@ -1,14 +1,13 @@
-export type SupportedLanguage = 'en' | 'te' | 'kn' | 'hi' | 'ta' | 'ml';
+export type SupportedLanguage = 'en' | 'te' | 'kn';
 
 export type CategoryType = 'price_list' | 'buyers' | 'calculator';
+
+export type AnalyticsRange = '7d' | '10d' | '1m' | '1y' | 'custom';
 
 export interface LocalizedLabel {
   en: string;
   te?: string;
   kn?: string;
-  hi?: string;
-  ta?: string;
-  ml?: string;
 }
 
 export interface CategoryItem {
@@ -19,11 +18,6 @@ export interface CategoryItem {
   icon: string;
   sortOrder: number;
   isActive: boolean;
-}
-
-export interface StateItem {
-  code: string;
-  name: string;
 }
 
 export interface PriceItem {
@@ -50,6 +44,29 @@ export interface TrendSeries {
   latest: number;
 }
 
+export interface CountBarPoint {
+  count: number;
+  latestPrice: number;
+  avgPrice: number;
+  minPrice: number;
+  maxPrice: number;
+  updateCount: number;
+  latestDate: string;
+}
+
+export interface PriceAnalyticsPayload {
+  meta: {
+    range: AnalyticsRange;
+    startDate: string;
+    endDate: string;
+    region: string;
+    stateName: string;
+    categoryId?: string;
+  };
+  countBars: CountBarPoint[];
+  lineSeries: TrendSeries[];
+}
+
 export interface BuyerItem {
   _id: string;
   categoryId: string | { _id: string; name?: LocalizedLabel; slug?: string };
@@ -60,20 +77,6 @@ export interface BuyerItem {
   note?: string;
   sortOrder: number;
   isActive: boolean;
-}
-
-export interface WeatherData {
-  locationName: string;
-  latitude: number;
-  longitude: number;
-  temperatureC: number;
-  humidity: number;
-  windKmh: number;
-  precipitationMm: number;
-  condition: string;
-  pondAdvisoryKey: 'clear' | 'rain_watch' | 'heat_watch' | 'wind_watch';
-  provider: string;
-  fetchedAt: string;
 }
 
 export interface AuthUser {

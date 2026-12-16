@@ -4,45 +4,49 @@ import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '../api/client';
 import { CalculatorView } from '../components/CalculatorView';
-import { TrendChart } from '../components/TrendChart';
-import { WeatherBanner } from '../components/WeatherBanner';
+import { CountAnalyticsSection } from '../components/CountAnalyticsSection';
 import { getLocalizedText } from '../i18n';
 import {
+  AnalyticsRange,
   BuyerItem,
   CategoryItem,
+  PriceAnalyticsPayload,
   PriceItem,
-  StateItem,
   SupportedLanguage,
-  TrendSeries,
-  WeatherData,
 } from '../types';
 
 interface FarmerWorkspaceProps {
   activeCategory: CategoryItem | null;
-  selectedState: StateItem;
   language: SupportedLanguage;
   prices: PriceItem[];
   updatedAt: string | null;
-  trendSeries: TrendSeries[];
-  selectedTrendCounts: number[];
-  onToggleTrendCount: (count: number) => void;
+  analytics: PriceAnalyticsPayload | null;
+  analyticsRange: AnalyticsRange;
+  analyticsLoading: boolean;
+  selectedCounts: number[];
+  onSelectAnalyticsRange: (
+    range: AnalyticsRange,
+    customStart?: string,
+    customEnd?: string
+  ) => void;
+  onToggleCount: (count: number) => void;
   buyers: BuyerItem[];
-  weather: WeatherData | null;
   offlineMode: boolean;
   onOpenSellModal: (count?: number) => void;
 }
 
 export function FarmerWorkspace({
   activeCategory,
-  selectedState,
   language,
   prices,
   updatedAt,
-  trendSeries,
-  selectedTrendCounts,
-  onToggleTrendCount,
+  analytics,
+  analyticsRange,
+  analyticsLoading,
+  selectedCounts,
+  onSelectAnalyticsRange,
+  onToggleCount,
   buyers,
-  weather,
   offlineMode,
   onOpenSellModal,
 }: FarmerWorkspaceProps) {
@@ -52,25 +56,24 @@ export function FarmerWorkspace({
   const categoryTitle = activeCategory
     ? getLocalizedText(activeCategory.name, language)
     : t('liveRates');
-  const availableCounts = prices.length > 0 ? prices.map((p) => p.count) : [100, 90, 80];
 
   const handleDownloadOrShareRateCard = async () => {
     if (!rateCardRef.current) return;
     try {
       const dataUrl = await toPng(rateCardRef.current, { pixelRatio: 2, backgroundColor: '#ffffff' });
       const blob = await (await fetch(dataUrl)).blob();
-      const file = new File([blob], `aquaprice-${selectedState.code}.png`, { type: 'image/png' });
+      const file = new File([blob], 'aquaprice-karnataka.png', { type: 'image/png' });
 
       if (navigator.share && navigator.canShare?.({ files: [file] })) {
         await navigator.share({
           files: [file],
-          title: `${t('appName')} · ${selectedState.code}`,
+          title: `${t('appName')} · ${t('karnatakaLabel')}`,
         });
         return;
       }
 
       const link = document.createElement('a');
-      link.download = `aquaprice-${selectedState.code}.png`;
+      link.download = 'aquaprice-karnataka.png';
       link.href = dataUrl;
       link.click();
     } catch {
@@ -108,8 +111,6 @@ export function FarmerWorkspace({
           <span>{t('offlineNotice')}</span>
         </div>
       )}
-
-      <WeatherBanner weather={weather} />
 
       {activeCategory?.type === 'calculator' ? (
         <CalculatorView />
@@ -178,10 +179,10 @@ export function FarmerWorkspace({
               >
                 <div>
                   <h2 style={{ margin: 0, fontSize: 18 }}>
-                    {categoryTitle} · {selectedState.code}
+                    {categoryTitle} · {t('karnatakaLabel')}
                   </h2>
                   <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                    {selectedState.name} · {t('updatedAt')}:{' '}
+                    {t('updatedAt')}:{' '}
                     {updatedAt ? new Date(updatedAt).toLocaleDateString() : new Date().toLocaleDateString()}
                   </div>
                 </div>
@@ -264,15 +265,14 @@ export function FarmerWorkspace({
             </div>
           </div>
 
-          <div className="stack">
-            <h2 style={{ margin: 0, fontSize: 18 }}>{t('trend10Day')}</h2>
-            <TrendChart
-              series={trendSeries}
-              selectedCounts={selectedTrendCounts}
-              availableCounts={availableCounts}
-              onToggleCount={onToggleTrendCount}
-            />
-          </div>
+          <CountAnalyticsSection
+            analytics={analytics}
+            activeRange={analyticsRange}
+            selectedCounts={selectedCounts}
+            loading={analyticsLoading}
+            onSelectRange={onSelectAnalyticsRange}
+            onToggleCount={onToggleCount}
+          />
         </div>
       )}
     </div>

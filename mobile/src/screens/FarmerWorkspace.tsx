@@ -15,31 +15,34 @@ import {
 import ViewShot, { ViewShotRef } from 'react-native-view-shot';
 import { apiClient } from '../api/client';
 import { CalculatorView } from '../components/CalculatorView';
-import { TrendChart } from '../components/TrendChart';
-import { WeatherBanner } from '../components/WeatherBanner';
+import { CountAnalyticsSection } from '../components/CountAnalyticsSection';
 import { getLocalizedText } from '../i18n';
 import { COLORS } from '../theme';
 import {
+  AnalyticsRange,
   BuyerItem,
   CategoryItem,
+  PriceAnalyticsPayload,
   PriceItem,
-  StateItem,
   SupportedLanguage,
-  TrendSeries,
-  WeatherData,
 } from '../types';
 
 interface FarmerWorkspaceProps {
   activeCategory: CategoryItem | null;
-  selectedState: StateItem;
   language: SupportedLanguage;
   prices: PriceItem[];
   updatedAt: string | null;
-  trendSeries: TrendSeries[];
-  selectedTrendCounts: number[];
-  onToggleTrendCount: (count: number) => void;
+  analytics: PriceAnalyticsPayload | null;
+  analyticsRange: AnalyticsRange;
+  analyticsLoading: boolean;
+  selectedCounts: number[];
+  onSelectAnalyticsRange: (
+    range: AnalyticsRange,
+    customStart?: string,
+    customEnd?: string
+  ) => void;
+  onToggleCount: (count: number) => void;
   buyers: BuyerItem[];
-  weather: WeatherData | null;
   offlineMode: boolean;
   refreshing: boolean;
   onRefresh: () => void;
@@ -48,15 +51,16 @@ interface FarmerWorkspaceProps {
 
 export function FarmerWorkspace({
   activeCategory,
-  selectedState,
   language,
   prices,
   updatedAt,
-  trendSeries,
-  selectedTrendCounts,
-  onToggleTrendCount,
+  analytics,
+  analyticsRange,
+  analyticsLoading,
+  selectedCounts,
+  onSelectAnalyticsRange,
+  onToggleCount,
   buyers,
-  weather,
   offlineMode,
   refreshing,
   onRefresh,
@@ -65,8 +69,9 @@ export function FarmerWorkspace({
   const { t } = useTranslation();
   const rateCardRef = useRef<ViewShotRef>(null);
 
-  const categoryTitle = activeCategory ? getLocalizedText(activeCategory.name, language) : t('liveRates');
-  const availableCounts = prices.length > 0 ? prices.map((p) => p.count) : [100, 90, 80];
+  const categoryTitle = activeCategory
+    ? getLocalizedText(activeCategory.name, language)
+    : t('liveRates');
 
   const handleShareScreenshot = async () => {
     try {
@@ -125,8 +130,6 @@ export function FarmerWorkspace({
         </View>
       )}
 
-      <WeatherBanner weather={weather} />
-
       {activeCategory?.type === 'calculator' ? (
         <CalculatorView />
       ) : activeCategory?.type === 'buyers' ? (
@@ -166,7 +169,6 @@ export function FarmerWorkspace({
         </View>
       ) : (
         <View style={{ gap: 12 }}>
-          {/* Capturable Branded Daily Price Card for Screenshot Sharing */}
           <ViewShot
             ref={rateCardRef}
             options={{ format: 'png', quality: 0.95 }}
@@ -175,10 +177,10 @@ export function FarmerWorkspace({
             <View style={styles.rateCardHeader}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.rateCardTitle}>
-                  {categoryTitle} · {selectedState.code}
+                  {categoryTitle} · {t('karnatakaLabel')}
                 </Text>
                 <Text style={styles.rateCardDate}>
-                  {selectedState.name} · {t('updatedAt')}:{' '}
+                  {t('updatedAt')}:{' '}
                   {updatedAt ? new Date(updatedAt).toLocaleDateString() : new Date().toLocaleDateString()}
                 </Text>
               </View>
@@ -237,12 +239,13 @@ export function FarmerWorkspace({
             </TouchableOpacity>
           </View>
 
-          <Text style={styles.sectionHeading}>{t('trend10Day')}</Text>
-          <TrendChart
-            series={trendSeries}
-            selectedCounts={selectedTrendCounts}
-            availableCounts={availableCounts}
-            onToggleCount={onToggleTrendCount}
+          <CountAnalyticsSection
+            analytics={analytics}
+            activeRange={analyticsRange}
+            selectedCounts={selectedCounts}
+            loading={analyticsLoading}
+            onSelectRange={onSelectAnalyticsRange}
+            onToggleCount={onToggleCount}
           />
         </View>
       )}
@@ -251,10 +254,7 @@ export function FarmerWorkspace({
 }
 
 const styles = StyleSheet.create({
-  scroll: {
-    padding: 12,
-    paddingBottom: 32,
-  },
+  scroll: { padding: 12, paddingBottom: 32 },
   offlineBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -264,17 +264,8 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     marginBottom: 10,
   },
-  offlineText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#92400E',
-  },
-  sectionHeading: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: COLORS.text,
-    marginTop: 4,
-  },
+  offlineText: { fontSize: 12, fontWeight: '600', color: '#92400E' },
+  sectionHeading: { fontSize: 16, fontWeight: '700', color: COLORS.text, marginTop: 4 },
   rateCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
@@ -288,16 +279,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     marginBottom: 10,
   },
-  rateCardTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: COLORS.text,
-  },
-  rateCardDate: {
-    fontSize: 12,
-    color: COLORS.textMuted,
-    marginTop: 2,
-  },
+  rateCardTitle: { fontSize: 16, fontWeight: '800', color: COLORS.text },
+  rateCardDate: { fontSize: 12, color: COLORS.textMuted, marginTop: 2 },
   brandTag: {
     backgroundColor: COLORS.primaryLight,
     color: COLORS.primaryDark,
@@ -313,11 +296,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1.5,
     borderBottomColor: COLORS.border,
   },
-  th: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.textMuted,
-  },
+  th: { fontSize: 12, fontWeight: '700', color: COLORS.textMuted },
   tableRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -325,24 +304,10 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
   },
-  tdCount: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: COLORS.text,
-  },
-  tdPrice: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: COLORS.primaryDark,
-  },
-  tdDelta: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  ctaRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
+  tdCount: { fontSize: 14, fontWeight: '700', color: COLORS.text },
+  tdPrice: { fontSize: 16, fontWeight: '800', color: COLORS.primaryDark },
+  tdDelta: { fontSize: 12, fontWeight: '700' },
+  ctaRow: { flexDirection: 'row', gap: 10 },
   sellBtn: {
     flex: 1,
     flexDirection: 'row',
@@ -353,11 +318,7 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     borderRadius: 12,
   },
-  sellBtnText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-    fontSize: 15,
-  },
+  sellBtnText: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
   shareBtn: {
     flex: 1,
     flexDirection: 'row',
@@ -368,11 +329,7 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     borderRadius: 12,
   },
-  shareBtnText: {
-    color: COLORS.primaryDark,
-    fontWeight: '700',
-    fontSize: 13,
-  },
+  shareBtnText: { color: COLORS.primaryDark, fontWeight: '700', fontSize: 13 },
   card: {
     backgroundColor: '#FFFFFF',
     borderRadius: 14,

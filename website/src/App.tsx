@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiClient, readCache, setAuthTokens, writeCache } from './api/client';
 import { AuthModal } from './components/AuthModal';
@@ -10,27 +10,16 @@ import { AdminWorkspace } from './screens/AdminWorkspace';
 import { FarmerWorkspace } from './screens/FarmerWorkspace';
 import {
   AdminSection,
+  AnalyticsRange,
   AuthUser,
   BuyerItem,
   CategoryItem,
+  PriceAnalyticsPayload,
   PriceItem,
-  StateItem,
   SupportedLanguage,
-  TrendSeries,
-  WeatherData,
 } from './types';
 
 const AUTH_STORAGE_KEY = 'aquaprice:auth';
-const STATE_STORAGE_KEY = 'aquaprice:state';
-
-const DEFAULT_STATES: StateItem[] = [
-  { code: 'AP', name: 'Andhra Pradesh' },
-  { code: 'KA', name: 'Karnataka' },
-  { code: 'TG', name: 'Telangana' },
-  { code: 'TN', name: 'Tamil Nadu' },
-  { code: 'KL', name: 'Kerala' },
-  { code: 'OD', name: 'Odisha' },
-];
 
 export default function App() {
   const { t } = useTranslation();
@@ -54,23 +43,22 @@ export default function App() {
     return null;
   });
 
-  const [states, setStates] = useState<StateItem[]>(DEFAULT_STATES);
-  const [selectedStateCode, setSelectedStateCode] = useState<string>(
-    () => localStorage.getItem(STATE_STORAGE_KEY) || 'AP'
-  );
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [activeCategory, setActiveCategory] = useState<CategoryItem | null>(null);
 
   const [prices, setPrices] = useState<PriceItem[]>([]);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
-  const [selectedTrendCounts, setSelectedTrendCounts] = useState<number[]>([100, 90, 80]);
-  const [trendSeries, setTrendSeries] = useState<TrendSeries[]>([]);
+  const [analyticsRange, setAnalyticsRange] = useState<AnalyticsRange>('10d');
+  const [selectedCounts, setSelectedCounts] = useState<number[]>([100, 90, 80]);
+  const [analytics, setAnalytics] = useState<PriceAnalyticsPayload | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const analyticsCache = useRef<Map<string, PriceAnalyticsPayload>>(new Map());
+
   const [buyers, setBuyers] = useState<BuyerItem[]>([]);
   const [defaultWhatsapp, setDefaultWhatsapp] = useState<{
     number?: string;
     defaultMessage?: string;
   } | null>(null);
-  const [weather, setWeather] = useState<WeatherData | null>(null);
 
   const [offlineMode, setOfflineMode] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -79,19 +67,62 @@ export default function App() {
   const [sellModalOpen, setSellModalOpen] = useState(false);
   const [sellCount, setSellCount] = useState<number | undefined>(undefined);
 
+  const fetchAnalyticsForRange = useCallback(
+    async (
+      catId: string,
+      range: AnalyticsRange,
+      counts: number[],
+      startDate?: string,
+      endDate?: string,
+      bypassCache = false
+    ) => {
+      const cacheKey = `${catId}:${range}:${counts.join(',')}:${startDate || ''}:${endDate || ''}`;
+      if (!bypassCache && analyticsCache.current.has(cacheKey)) {
+        setAnalytics(analyticsCache.current.get(cacheKey)!);
+        return;
+      }
+
+      setAnalyticsLoading(true);
+      try {
+        const params = new URLSearchParams({
+          categoryId: catId,
+          range,
+          counts: counts.join(','),
+        });
+        if (range === 'custom' && startDate && endDate) {
+          params.set('startDate', startDate);
+          params.set('endDate', endDate);
+        }
+        const res = await apiClient.get<{ data: PriceAnalyticsPayload }>(
+          `/prices/analytics?${params.toString()}`
+        );
+        analyticsCache.current.set(cacheKey, res.data);
+        setAnalytics(res.data);
+        if (range === '10d') {
+          writeCache(`analytics10d:${catId}`, res.data);
+        }
+      } catch {
+        if (range === '10d') {
+          const cached = readCache<PriceAnalyticsPayload>(`analytics10d:${catId}`);
+          if (cached) setAnalytics(cached);
+        }
+      } finally {
+        setAnalyticsLoading(false);
+      }
+    },
+    []
+  );
+
   const fetchCategoryData = useCallback(
-    async (category: CategoryItem | null, trendCounts: number[], stateCode: string) => {
+    async (category: CategoryItem | null, counts: number[], forceRefresh = false) => {
       try {
         const catId = category?._id;
-        const [priceRes, trendRes, buyersRes, weatherRes] = await Promise.all([
+        if (forceRefresh) analyticsCache.current.clear();
+
+        const [priceRes, buyersRes] = await Promise.all([
           catId && category?.type === 'price_list'
             ? apiClient.get<{ data: { items: PriceItem[]; updatedAt: string | null } }>(
-                `/prices?categoryId=${catId}&region=${stateCode}`
-              )
-            : Promise.resolve(null),
-          catId && category?.type === 'price_list'
-            ? apiClient.get<{ data: { series: TrendSeries[] } }>(
-                `/prices/trend?categoryId=${catId}&counts=${trendCounts.join(',')}&days=10&region=${stateCode}`
+                `/prices?categoryId=${catId}`
               )
             : Promise.resolve(null),
           apiClient.get<{
@@ -100,40 +131,33 @@ export default function App() {
               defaultWhatsapp: { number?: string; defaultMessage?: string } | null;
             };
           }>(catId ? `/buyers?categoryId=${catId}` : '/buyers'),
-          apiClient.get<{ data: WeatherData }>('/weather').catch(() => null),
         ]);
 
-        if (priceRes) {
+        if (priceRes && catId) {
           setPrices(priceRes.data.items);
           setUpdatedAt(priceRes.data.updatedAt);
-          writeCache(`prices:${catId}:${stateCode}`, priceRes.data);
-        }
-        if (trendRes) {
-          setTrendSeries(trendRes.data.series);
-          writeCache(`trend:${catId}:${stateCode}`, trendRes.data.series);
+          writeCache(`prices:${catId}`, priceRes.data);
+          // Only fetch 10-day analytics on load; other ranges are fetched on demand
+          await fetchAnalyticsForRange(catId, '10d', counts, undefined, undefined, forceRefresh);
+          setAnalyticsRange('10d');
         }
         setBuyers(buyersRes.data.buyers);
         setDefaultWhatsapp(buyersRes.data.defaultWhatsapp);
         writeCache(`buyers:${catId || 'all'}`, buyersRes.data);
-
-        if (weatherRes) {
-          setWeather(weatherRes.data);
-          writeCache('weather', weatherRes.data);
-        }
         setOfflineMode(false);
       } catch {
         setOfflineMode(true);
         const catId = category?._id;
         if (catId) {
           const cachedPrices = readCache<{ items: PriceItem[]; updatedAt: string | null }>(
-            `prices:${catId}:${stateCode}`
+            `prices:${catId}`
           );
           if (cachedPrices) {
             setPrices(cachedPrices.items);
             setUpdatedAt(cachedPrices.updatedAt);
           }
-          const cachedTrend = readCache<TrendSeries[]>(`trend:${catId}:${stateCode}`);
-          if (cachedTrend) setTrendSeries(cachedTrend);
+          const cachedAnalytics = readCache<PriceAnalyticsPayload>(`analytics10d:${catId}`);
+          if (cachedAnalytics) setAnalytics(cachedAnalytics);
         }
         const cachedBuyers = readCache<{
           buyers: BuyerItem[];
@@ -143,25 +167,15 @@ export default function App() {
           setBuyers(cachedBuyers.buyers);
           setDefaultWhatsapp(cachedBuyers.defaultWhatsapp);
         }
-        const cachedWeather = readCache<WeatherData>('weather');
-        if (cachedWeather) setWeather(cachedWeather);
       }
     },
-    []
+    [fetchAnalyticsForRange]
   );
 
   const loadCategoriesAndData = useCallback(
-    async (stateOverride?: string) => {
-      const targetState = stateOverride || selectedStateCode;
+    async (forceRefresh = false) => {
       try {
-        const [statesRes, catRes] = await Promise.all([
-          apiClient.get<{ data: StateItem[] }>('/states').catch(() => null),
-          apiClient.get<{ data: CategoryItem[] }>('/categories'),
-        ]);
-        if (statesRes?.data?.length) {
-          setStates(statesRes.data);
-          writeCache('states', statesRes.data);
-        }
+        const catRes = await apiClient.get<{ data: CategoryItem[] }>('/categories');
         setCategories(catRes.data);
         writeCache('categories', catRes.data);
         const nextActive =
@@ -169,21 +183,19 @@ export default function App() {
           catRes.data[0] ||
           null;
         setActiveCategory(nextActive);
-        await fetchCategoryData(nextActive, selectedTrendCounts, targetState);
+        await fetchCategoryData(nextActive, selectedCounts, forceRefresh);
       } catch {
-        const cachedStates = readCache<StateItem[]>('states');
-        if (cachedStates?.length) setStates(cachedStates);
         const cachedCats = readCache<CategoryItem[]>('categories');
         if (cachedCats && cachedCats.length > 0) {
           setCategories(cachedCats);
           const nextActive = cachedCats[0];
           setActiveCategory(nextActive);
-          await fetchCategoryData(nextActive, selectedTrendCounts, targetState);
+          await fetchCategoryData(nextActive, selectedCounts, false);
         }
         setOfflineMode(true);
       }
     },
-    [activeCategory, fetchCategoryData, selectedStateCode, selectedTrendCounts]
+    [activeCategory, fetchCategoryData, selectedCounts]
   );
 
   useEffect(() => {
@@ -196,27 +208,38 @@ export default function App() {
     await setAppLanguage(lang);
   };
 
-  const handleSelectState = async (code: string) => {
-    setSelectedStateCode(code);
-    localStorage.setItem(STATE_STORAGE_KEY, code);
-    await fetchCategoryData(activeCategory, selectedTrendCounts, code);
-  };
-
   const handleSelectCategory = async (cat: CategoryItem) => {
     setActiveCategory(cat);
-    await fetchCategoryData(cat, selectedTrendCounts, selectedStateCode);
+    await fetchCategoryData(cat, selectedCounts);
   };
 
-  const handleToggleTrendCount = async (count: number) => {
-    const exists = selectedTrendCounts.includes(count);
+  const handleSelectAnalyticsRange = async (
+    range: AnalyticsRange,
+    startDate?: string,
+    endDate?: string
+  ) => {
+    setAnalyticsRange(range);
+    if (activeCategory?._id) {
+      await fetchAnalyticsForRange(activeCategory._id, range, selectedCounts, startDate, endDate);
+    }
+  };
+
+  const handleToggleCount = async (count: number) => {
+    const exists = selectedCounts.includes(count);
     let next = exists
-      ? selectedTrendCounts.filter((c) => c !== count)
-      : [...selectedTrendCounts, count];
+      ? selectedCounts.filter((c) => c !== count)
+      : [...selectedCounts, count];
     if (next.length === 0) next = [count];
     next.sort((a, b) => b - a);
-    setSelectedTrendCounts(next);
-    if (activeCategory) {
-      await fetchCategoryData(activeCategory, next, selectedStateCode);
+    setSelectedCounts(next);
+    if (activeCategory?._id) {
+      await fetchAnalyticsForRange(
+        activeCategory._id,
+        analyticsRange,
+        next,
+        analytics?.meta.startDate,
+        analytics?.meta.endDate
+      );
     }
   };
 
@@ -249,18 +272,12 @@ export default function App() {
     localStorage.removeItem(AUTH_STORAGE_KEY);
   };
 
-  const selectedState =
-    states.find((s) => s.code === selectedStateCode) || {
-      code: selectedStateCode,
-      name: selectedStateCode,
-    };
-
   const headerTitle =
     user?.role === 'admin'
       ? t('adminDashboard')
       : activeCategory
-        ? `${getLocalizedText(activeCategory.name, language)} · ${selectedState.code}`
-        : `${t('liveRates')} · ${selectedState.code}`;
+        ? getLocalizedText(activeCategory.name, language)
+        : t('liveRates');
 
   return (
     <div className="app-shell">
@@ -268,9 +285,6 @@ export default function App() {
         title={headerTitle}
         language={language}
         onSelectLanguage={handleSelectLanguage}
-        states={states}
-        selectedStateCode={selectedStateCode}
-        onSelectState={handleSelectState}
         onOpenMenu={() => setMenuOpen(true)}
         onOpenAuth={() => setAuthModalOpen(true)}
         user={user}
@@ -284,23 +298,23 @@ export default function App() {
         ) : user?.role === 'admin' ? (
           <AdminWorkspace
             categories={categories}
-            states={states}
             activeTab={adminTab}
             onChangeTab={setAdminTab}
-            onRefreshPublicData={() => loadCategoriesAndData()}
+            onRefreshPublicData={() => loadCategoriesAndData(true)}
           />
         ) : (
           <FarmerWorkspace
             activeCategory={activeCategory}
-            selectedState={selectedState}
             language={language}
             prices={prices}
             updatedAt={updatedAt}
-            trendSeries={trendSeries}
-            selectedTrendCounts={selectedTrendCounts}
-            onToggleTrendCount={handleToggleTrendCount}
+            analytics={analytics}
+            analyticsRange={analyticsRange}
+            analyticsLoading={analyticsLoading}
+            selectedCounts={selectedCounts}
+            onSelectAnalyticsRange={handleSelectAnalyticsRange}
+            onToggleCount={handleToggleCount}
             buyers={buyers}
-            weather={weather}
             offlineMode={offlineMode}
             onOpenSellModal={handleOpenSellModal}
           />

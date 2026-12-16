@@ -1,6 +1,6 @@
 import mongoose, { Schema, Document, Types } from 'mongoose';
 
-export type SettingKey = 'weather_config' | 'whatsapp_config';
+export type SettingKey = 'whatsapp_config';
 
 export interface IAppSetting extends Document {
   key: SettingKey;
@@ -13,7 +13,7 @@ const appSettingSchema = new Schema<IAppSetting>(
   {
     key: {
       type: String,
-      enum: ['weather_config', 'whatsapp_config'],
+      enum: ['whatsapp_config'],
       required: true,
     },
     value: { type: Schema.Types.Mixed, required: true },

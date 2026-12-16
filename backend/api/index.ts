@@ -8,19 +8,19 @@ export default async function handler(req: Request, res: Response) {
   const path = req.url?.split('?')[0] || '/';
   if (path === '/' || path === '/health' || path === '/api') {
     let dbConnected = false;
-    let dbError: string | undefined;
     try {
       await connectDB();
       dbConnected = true;
     } catch (err) {
-      dbError = err instanceof Error ? err.message : 'Database connection failed';
+      // Never leak internal connection strings or credentials in public health responses
+      // eslint-disable-next-line no-console
+      console.error('[Health] Database connection check failed:', err);
     }
     res.status(200).json({
       success: true,
       name: 'AquaPrice API',
       status: 'ok',
       dbConnected,
-      ...(dbError ? { dbError } : {}),
       apiBase: '/api/v1',
       timestamp: new Date().toISOString(),
     });
@@ -31,12 +31,13 @@ export default async function handler(req: Request, res: Response) {
     await connectDB();
     return app(req, res);
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Database connection failed';
+    // eslint-disable-next-line no-console
+    console.error('[Serverless] Database connection failed:', err);
     res.status(500).json({
       success: false,
       error: {
         code: 'DB_CONNECTION_ERROR',
-        message,
+        message: 'Database connection unavailable',
       },
     });
   }

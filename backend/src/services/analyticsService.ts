@@ -1,5 +1,5 @@
 import { Types } from 'mongoose';
-import { AQUA_STATES, normalizeRegion } from '../config/states';
+import { DEFAULT_STATE } from '../config/states';
 import { AuditLog, Buyer, Category, PriceEntry, PriceHistory, SellEvent } from '../models';
 import { AppError } from '../utils/errors';
 
@@ -9,7 +9,7 @@ function toDateStr(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-function resolveDateWindow(params: {
+export function resolveAnalyticsDateWindow(params: {
   range: AnalyticsRange;
   startDate?: string;
   endDate?: string;
@@ -43,18 +43,20 @@ function resolveDateWindow(params: {
   return { startDateStr: toDateStr(start), endDateStr };
 }
 
-export async function getAdminPriceUpdateAnalytics(params: {
+/**
+ * Shared count-wise Bar + Line price analytics for Karnataka (KA).
+ * Used by both public Farmer analytics and Admin analytics without leaking user/admin IDs.
+ */
+export async function getPriceAnalytics(params: {
   categoryId?: string;
-  count?: number;
+  counts?: number[];
   range?: AnalyticsRange;
   startDate?: string;
   endDate?: string;
-  region?: string;
 }) {
   const range: AnalyticsRange = params.range ?? '10d';
-  const count = params.count ?? 40;
-  const requestedRegion = params.region?.trim().toUpperCase() || 'ALL';
-  const { startDateStr, endDateStr } = resolveDateWindow({
+  const region = DEFAULT_STATE.code;
+  const { startDateStr, endDateStr } = resolveAnalyticsDateWindow({
     range,
     startDate: params.startDate,
     endDate: params.endDate,
@@ -72,27 +74,33 @@ export async function getAdminPriceUpdateAnalytics(params: {
       .lean();
     if (!defaultCat) {
       return {
-        meta: { range, startDate: startDateStr, endDate: endDateStr, count, region: requestedRegion },
-        stateBars: [],
+        meta: {
+          range,
+          startDate: startDateStr,
+          endDate: endDateStr,
+          region,
+          stateName: DEFAULT_STATE.name,
+        },
+        countBars: [],
         lineSeries: [],
       };
     }
     categoryObjectId = defaultCat._id;
   }
 
-  const baseMatch: Record<string, unknown> = {
+  const baseMatch = {
     categoryId: categoryObjectId,
-    count,
+    region,
     date: { $gte: startDateStr, $lte: endDateStr },
   };
 
-  // Bar graph aggregates each state across the chosen range
+  // Bar graph: aggregates each shrimp count (30..100) across the selected time period
   const barAgg = await PriceHistory.aggregate([
     { $match: baseMatch },
     { $sort: { date: 1 } },
     {
       $group: {
-        _id: '$region',
+        _id: '$count',
         latestPrice: { $last: '$price' },
         latestDate: { $last: '$date' },
         avgPrice: { $avg: '$price' },
@@ -101,36 +109,34 @@ export async function getAdminPriceUpdateAnalytics(params: {
         updateCount: { $sum: 1 },
       },
     },
+    { $sort: { _id: 1 } },
   ]);
 
-  const barMap = new Map<string, (typeof barAgg)[number]>(barAgg.map((b) => [b._id, b]));
-  const stateBars = AQUA_STATES.map((st) => {
-    const row = barMap.get(st.code);
-    return {
-      region: st.code,
-      stateName: st.name,
-      latestPrice: row ? Math.round(row.latestPrice) : 0,
-      avgPrice: row ? Math.round(row.avgPrice) : 0,
-      minPrice: row ? Math.round(row.minPrice) : 0,
-      maxPrice: row ? Math.round(row.maxPrice) : 0,
-      updateCount: row ? row.updateCount : 0,
-      latestDate: row ? row.latestDate : null,
-    };
-  });
+  const countBars = barAgg.map((row) => ({
+    count: Number(row._id),
+    latestPrice: Math.round(row.latestPrice),
+    avgPrice: Math.round(row.avgPrice),
+    minPrice: Math.round(row.minPrice),
+    maxPrice: Math.round(row.maxPrice),
+    updateCount: Number(row.updateCount),
+    latestDate: String(row.latestDate),
+  }));
 
-  // Line graph points (filtered by region if specific state is chosen)
-  const lineMatch =
-    requestedRegion === 'ALL'
-      ? baseMatch
-      : { ...baseMatch, region: normalizeRegion(requestedRegion) };
+  const targetCounts =
+    params.counts && params.counts.length > 0 ? params.counts : [100, 90, 80];
 
   const useMonthlyBuckets = range === '1y';
   const rawPoints = await PriceHistory.aggregate([
-    { $match: lineMatch },
+    {
+      $match: {
+        ...baseMatch,
+        count: { $in: targetCounts },
+      },
+    },
     {
       $group: {
         _id: {
-          region: '$region',
+          count: '$count',
           bucket: useMonthlyBuckets ? { $substrBytes: ['$date', 0, 7] } : '$date',
         },
         price: { $avg: '$price' },
@@ -139,26 +145,22 @@ export async function getAdminPriceUpdateAnalytics(params: {
     { $sort: { '_id.bucket': 1 } },
   ]);
 
-  const groupedLine = new Map<string, Array<{ date: string; price: number }>>();
+  const groupedLine = new Map<number, Array<{ date: string; price: number }>>();
+  for (const c of targetCounts) groupedLine.set(c, []);
   for (const row of rawPoints) {
-    const reg = String(row._id.region);
-    if (!groupedLine.has(reg)) groupedLine.set(reg, []);
-    groupedLine.get(reg)!.push({
+    const cnt = Number(row._id.count);
+    if (!groupedLine.has(cnt)) groupedLine.set(cnt, []);
+    groupedLine.get(cnt)!.push({
       date: String(row._id.bucket),
       price: Math.round(row.price),
     });
   }
 
-  const targetRegions =
-    requestedRegion === 'ALL'
-      ? AQUA_STATES.map((s) => s.code).filter((code) => groupedLine.has(code))
-      : [normalizeRegion(requestedRegion)];
-
-  const lineSeries = targetRegions.map((reg) => {
-    const pts = groupedLine.get(reg) ?? [];
+  const lineSeries = targetCounts.map((cnt) => {
+    const pts = groupedLine.get(cnt) ?? [];
     const prices = pts.map((p) => p.price);
     return {
-      region: reg,
+      count: cnt,
       points: pts,
       min: prices.length ? Math.min(...prices) : 0,
       max: prices.length ? Math.max(...prices) : 0,
@@ -171,11 +173,11 @@ export async function getAdminPriceUpdateAnalytics(params: {
       range,
       startDate: startDateStr,
       endDate: endDateStr,
-      count,
-      region: requestedRegion,
+      region,
+      stateName: DEFAULT_STATE.name,
       categoryId: String(categoryObjectId),
     },
-    stateBars,
+    countBars,
     lineSeries,
   };
 }
@@ -239,8 +241,8 @@ export async function getAdminAnalyticsSummary(days = 10) {
     ]),
     Buyer.countDocuments({ isActive: true }),
     Category.countDocuments({ isActive: true }),
-    PriceEntry.countDocuments({}),
-    AuditLog.find({}).sort({ createdAt: -1 }).limit(5).lean(),
+    PriceEntry.countDocuments({ region: DEFAULT_STATE.code }),
+    AuditLog.find({}).sort({ createdAt: -1 }).limit(5).select('-__v').lean(),
   ]);
 
   const countsByAction: Record<string, number> = {

@@ -17,12 +17,6 @@ const envSchema = z.object({
   ADMIN_NAME: z.string().default('Aqua Admin'),
   RESEND_API_KEY: z.string().default(''),
   RESEND_FROM_EMAIL: z.string().default('AquaPrice <onboarding@resend.dev>'),
-  SETTINGS_ENCRYPTION_KEY: z.string().min(16).default('aquaprice_settings_key_32_chars_01'),
-  DEFAULT_WEATHER_PROVIDER: z.enum(['open-meteo', 'openweathermap', 'weatherapi', 'custom']).default('open-meteo'),
-  DEFAULT_WEATHER_API_URL: z.string().url().default('https://api.open-meteo.com/v1/forecast'),
-  DEFAULT_WEATHER_LAT: z.coerce.number().default(16.5449),
-  DEFAULT_WEATHER_LON: z.coerce.number().default(81.5212),
-  DEFAULT_WEATHER_LOCATION_NAME: z.string().default('Bhimavaram'),
 });
 
 const cleanEnv: Record<string, string | undefined> = {};

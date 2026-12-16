@@ -14,7 +14,6 @@ import {
 } from '../models';
 import * as analyticsService from '../services/analyticsService';
 import * as priceService from '../services/priceService';
-import * as weatherService from '../services/weatherService';
 import { AppError } from '../utils/errors';
 import { paginateModel, parsePagination } from '../utils/pagination';
 
@@ -47,11 +46,10 @@ router.get('/analytics/summary', async (req, res, next) => {
 
 const priceUpdatesAnalyticsQuerySchema = z.object({
   categoryId: z.string().optional(),
-  count: z.coerce.number().int().min(1).max(1000).optional(),
+  counts: z.string().optional(),
   range: z.enum(['7d', '10d', '1m', '1y', 'custom']).optional(),
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  region: z.string().trim().optional(),
 });
 
 router.get(
@@ -59,7 +57,27 @@ router.get(
   validate(priceUpdatesAnalyticsQuerySchema, 'query'),
   async (req, res, next) => {
     try {
-      const data = await analyticsService.getAdminPriceUpdateAnalytics(req.query as never);
+      const { categoryId, counts, range, startDate, endDate } = req.query as {
+        categoryId?: string;
+        counts?: string;
+        range?: '7d' | '10d' | '1m' | '1y' | 'custom';
+        startDate?: string;
+        endDate?: string;
+      };
+      const parsedCounts = counts
+        ? counts
+            .split(',')
+            .map((c) => Number(c.trim()))
+            .filter((n) => Number.isFinite(n) && n > 0)
+        : undefined;
+
+      const data = await analyticsService.getPriceAnalytics({
+        categoryId,
+        counts: parsedCounts,
+        range: range ?? '10d',
+        startDate,
+        endDate,
+      });
       res.json({ success: true, data });
     } catch (err) {
       next(err);
@@ -296,9 +314,6 @@ const localizedSchema = z.object({
   en: z.string().trim().min(1),
   te: z.string().trim().optional(),
   kn: z.string().trim().optional(),
-  hi: z.string().trim().optional(),
-  ta: z.string().trim().optional(),
-  ml: z.string().trim().optional(),
 });
 
 const categoryBodySchema = z.object({
@@ -404,35 +419,8 @@ router.get('/users', async (req, res, next) => {
 });
 
 // ---------------------------------------------------------------------------
-// Weather API & Global WhatsApp Settings
+// Global WhatsApp Settings
 // ---------------------------------------------------------------------------
-
-const weatherConfigSchema = z.object({
-  provider: z.enum(['open-meteo', 'openweathermap', 'weatherapi', 'custom']),
-  apiUrl: z.string().url(),
-  apiKey: z.string().optional(),
-  defaultLat: z.number().min(-90).max(90),
-  defaultLon: z.number().min(-180).max(180),
-  locationName: z.string().trim().min(2).max(100),
-});
-
-router.get('/settings/weather', async (_req, res, next) => {
-  try {
-    const cfg = await weatherService.getAdminWeatherConfig();
-    res.json({ success: true, data: cfg });
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.put('/settings/weather', validate(weatherConfigSchema), async (req, res, next) => {
-  try {
-    const updated = await weatherService.updateAdminWeatherConfig(req.user!.sub, req.body);
-    res.json({ success: true, data: updated });
-  } catch (err) {
-    next(err);
-  }
-});
 
 const whatsappConfigSchema = z.object({
   number: z.string().trim().min(7).max(24),

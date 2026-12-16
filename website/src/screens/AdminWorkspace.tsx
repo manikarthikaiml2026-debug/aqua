@@ -1,19 +1,19 @@
 import { Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient, ApiError } from '../api/client';
+import { CountAnalyticsSection } from '../components/CountAnalyticsSection';
 import {
-  StateBarPoint,
-  StateLineSeries,
-  StatePriceBarChart,
-  StatePriceLineChart,
-} from '../components/AdminPriceCharts';
-import { AdminSection, BuyerItem, CategoryItem, PaginatedResult, PriceItem, StateItem } from '../types';
-
-type AnalyticsRange = '7d' | '10d' | '1m' | '1y' | 'custom';
+  AdminSection,
+  AnalyticsRange,
+  BuyerItem,
+  CategoryItem,
+  PaginatedResult,
+  PriceAnalyticsPayload,
+  PriceItem,
+} from '../types';
 
 interface AdminWorkspaceProps {
   categories: CategoryItem[];
-  states: StateItem[];
   activeTab: AdminSection;
   onChangeTab: (tab: AdminSection) => void;
   onRefreshPublicData: () => Promise<void>;
@@ -44,51 +44,33 @@ interface PriceHistoryRow {
   date: string;
 }
 
-const RANGE_OPTIONS: Array<{ key: AnalyticsRange; label: string }> = [
-  { key: '7d', label: '1 Week' },
-  { key: '10d', label: '10 Days' },
-  { key: '1m', label: '1 Month' },
-  { key: '1y', label: '1 Year' },
-  { key: 'custom', label: 'Custom' },
-];
-
-const ANALYTICS_COUNTS = [30, 40, 50, 60, 70, 80, 90, 100];
-
 export function AdminWorkspace({
   categories,
-  states,
   activeTab: tab,
   onChangeTab: setTab,
   onRefreshPublicData,
 }: AdminWorkspaceProps) {
   const [busy, setBusy] = useState(false);
 
-  // Analytics & price update graphs
+  // Analytics (10d default, lazy-loaded other ranges on click)
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
   const [auditPage, setAuditPage] = useState(1);
   const [auditMeta, setAuditMeta] = useState({ totalPages: 1, hasPrev: false, hasNext: false });
 
   const [analyticsRange, setAnalyticsRange] = useState<AnalyticsRange>('10d');
-  const [analyticsRegion, setAnalyticsRegion] = useState<string>('ALL');
-  const [analyticsCount, setAnalyticsCount] = useState<number>(40);
-  const [customStart, setCustomStart] = useState<string>(
-    new Date(Date.now() - 9 * 86400000).toISOString().slice(0, 10)
-  );
-  const [customEnd, setCustomEnd] = useState<string>(new Date().toISOString().slice(0, 10));
-  const [stateBars, setStateBars] = useState<StateBarPoint[]>([]);
-  const [lineSeries, setLineSeries] = useState<StateLineSeries[]>([]);
-  const [rangeWindowLabel, setRangeWindowLabel] = useState<string>('10d');
+  const [selectedCounts, setSelectedCounts] = useState<number[]>([100, 90, 80]);
+  const [analyticsPayload, setAnalyticsPayload] = useState<PriceAnalyticsPayload | null>(null);
+  const analyticsCache = useRef<Map<string, PriceAnalyticsPayload>>(new Map());
   const [historyRows, setHistoryRows] = useState<PriceHistoryRow[]>([]);
   const [historyPage, setHistoryPage] = useState(1);
   const [historyMeta, setHistoryMeta] = useState({ totalPages: 1, hasPrev: false, hasNext: false });
 
-  // Bulk price editor (state-wise)
+  // Bulk price editor (Karnataka KA)
   const priceCategories = categories.filter((c) => c.type === 'price_list');
   const [selectedPriceCatId, setSelectedPriceCatId] = useState<string>(
     priceCategories[0]?._id ?? ''
   );
-  const [selectedStateCode, setSelectedStateCode] = useState<string>(states[0]?.code ?? 'AP');
   const [priceDrafts, setPriceDrafts] = useState<Array<{ count: string; price: string }>>([]);
 
   // Paginated buyers
@@ -104,7 +86,7 @@ export function AdminWorkspace({
     note: '',
   });
 
-  // Categories & Settings
+  // Categories & WhatsApp settings
   const [catPage, setCatPage] = useState(1);
   const [adminCategories, setAdminCategories] = useState<CategoryItem[]>([]);
   const [catMeta, setCatMeta] = useState({ totalPages: 1, hasPrev: false, hasNext: false });
@@ -112,22 +94,13 @@ export function AdminWorkspace({
     slug: '',
     nameEn: '',
     nameTe: '',
+    nameKn: '',
     type: 'buyers' as 'price_list' | 'buyers' | 'calculator',
-  });
-
-  const [weatherForm, setWeatherForm] = useState({
-    provider: 'open-meteo' as 'open-meteo' | 'openweathermap' | 'weatherapi' | 'custom',
-    apiUrl: 'https://api.open-meteo.com/v1/forecast',
-    apiKey: '',
-    maskedApiKey: '',
-    locationName: 'Bhimavaram',
-    defaultLat: '16.5449',
-    defaultLon: '81.5212',
   });
 
   const [waForm, setWaForm] = useState({
     number: '',
-    defaultMessage: 'I am interested in selling my prawns/fish harvest.',
+    defaultMessage: 'I am interested in selling my prawns/fish harvest in Karnataka.',
   });
 
   useEffect(() => {
@@ -145,50 +118,41 @@ export function AdminWorkspace({
       histPage = 1,
       opts?: {
         range?: AnalyticsRange;
-        region?: string;
-        count?: number;
+        counts?: number[];
+        startDate?: string;
+        endDate?: string;
       }
     ) => {
       const targetRange = opts?.range ?? analyticsRange;
-      const targetRegion = opts?.region ?? analyticsRegion;
-      const targetCount = opts?.count ?? analyticsCount;
-
-      if (
-        targetRange === 'custom' &&
-        (!/^\d{4}-\d{2}-\d{2}$/.test(customStart) || !/^\d{4}-\d{2}-\d{2}$/.test(customEnd))
-      ) {
-        window.alert('Please enter dates in YYYY-MM-DD format.');
-        return;
-      }
+      const targetCounts = opts?.counts ?? selectedCounts;
+      const cacheKey = `${selectedPriceCatId}:${targetRange}:${targetCounts.join(',')}:${opts?.startDate || ''}:${opts?.endDate || ''}`;
 
       setBusy(true);
       try {
-        const analyticsParams = new URLSearchParams({
-          range: targetRange,
-          region: targetRegion,
-          count: String(targetCount),
-        });
-        if (selectedPriceCatId) analyticsParams.set('categoryId', selectedPriceCatId);
-        if (targetRange === 'custom') {
-          analyticsParams.set('startDate', customStart);
-          analyticsParams.set('endDate', customEnd);
+        let priceData = analyticsCache.current.get(cacheKey);
+        if (!priceData) {
+          const params = new URLSearchParams({
+            range: targetRange,
+            counts: targetCounts.join(','),
+          });
+          if (selectedPriceCatId) params.set('categoryId', selectedPriceCatId);
+          if (targetRange === 'custom' && opts?.startDate && opts?.endDate) {
+            params.set('startDate', opts.startDate);
+            params.set('endDate', opts.endDate);
+          }
+          const res = await apiClient.get<{ data: PriceAnalyticsPayload }>(
+            `/admin/analytics/price-updates?${params.toString()}`
+          );
+          priceData = res.data;
+          analyticsCache.current.set(cacheKey, priceData);
         }
-
-        const priceUpdateRes = await apiClient.get<{
-          data: {
-            meta: { startDate: string; endDate: string };
-            stateBars: StateBarPoint[];
-            lineSeries: StateLineSeries[];
-          };
-        }>(`/admin/analytics/price-updates?${analyticsParams.toString()}`);
 
         const histParams = new URLSearchParams({
           page: String(histPage),
           limit: '8',
-          count: String(targetCount),
-          region: targetRegion,
-          startDate: priceUpdateRes.data.meta.startDate,
-          endDate: priceUpdateRes.data.meta.endDate,
+          region: 'KA',
+          startDate: priceData.meta.startDate,
+          endDate: priceData.meta.endDate,
         });
         if (selectedPriceCatId) histParams.set('categoryId', selectedPriceCatId);
 
@@ -200,12 +164,7 @@ export function AdminWorkspace({
           ),
         ]);
 
-        setStateBars(priceUpdateRes.data.stateBars);
-        setLineSeries(priceUpdateRes.data.lineSeries);
-        setRangeWindowLabel(
-          `${priceUpdateRes.data.meta.startDate} → ${priceUpdateRes.data.meta.endDate}`
-        );
-
+        setAnalyticsPayload(priceData);
         setSummary(sumRes.data);
         setAuditLogs(logsRes.data);
         setAuditPage(logsRes.pagination.page);
@@ -220,15 +179,15 @@ export function AdminWorkspace({
         setBusy(false);
       }
     },
-    [analyticsCount, analyticsRange, analyticsRegion, customEnd, customStart, selectedPriceCatId]
+    [analyticsRange, selectedCounts, selectedPriceCatId]
   );
 
-  const loadPricesForEditor = useCallback(async (catId: string, stateCode: string) => {
+  const loadPricesForEditor = useCallback(async (catId: string) => {
     if (!catId) return;
     setBusy(true);
     try {
       const res = await apiClient.get<{ data: { items: PriceItem[] } }>(
-        `/prices?categoryId=${catId}&region=${stateCode}`
+        `/prices?categoryId=${catId}`
       );
       if (res.data.items.length > 0) {
         setPriceDrafts(
@@ -268,18 +227,8 @@ export function AdminWorkspace({
   const loadSettings = useCallback(async (page = 1) => {
     setBusy(true);
     try {
-      const [catsRes, weatherRes, waRes] = await Promise.all([
+      const [catsRes, waRes] = await Promise.all([
         apiClient.get<PaginatedResult<CategoryItem>>(`/admin/categories?page=${page}&limit=6`),
-        apiClient.get<{
-          data: {
-            provider: 'open-meteo' | 'openweathermap' | 'weatherapi' | 'custom';
-            apiUrl: string;
-            maskedApiKey: string;
-            locationName: string;
-            defaultLat: number;
-            defaultLon: number;
-          };
-        }>('/admin/settings/weather'),
         apiClient.get<{ data: { number: string; defaultMessage: string } }>(
           '/admin/settings/whatsapp'
         ),
@@ -287,15 +236,6 @@ export function AdminWorkspace({
       setAdminCategories(catsRes.data);
       setCatPage(catsRes.pagination.page);
       setCatMeta(catsRes.pagination);
-      setWeatherForm({
-        provider: weatherRes.data.provider,
-        apiUrl: weatherRes.data.apiUrl,
-        maskedApiKey: weatherRes.data.maskedApiKey,
-        locationName: weatherRes.data.locationName,
-        defaultLat: String(weatherRes.data.defaultLat),
-        defaultLon: String(weatherRes.data.defaultLon),
-        apiKey: '',
-      });
       setWaForm({
         number: waRes.data.number || '',
         defaultMessage: waRes.data.defaultMessage || '',
@@ -309,10 +249,10 @@ export function AdminWorkspace({
 
   useEffect(() => {
     if (tab === 'analytics') loadAnalytics(1, 1);
-    if (tab === 'prices') loadPricesForEditor(selectedPriceCatId, selectedStateCode);
+    if (tab === 'prices') loadPricesForEditor(selectedPriceCatId);
     if (tab === 'buyers') loadBuyers(1);
     if (tab === 'settings') loadSettings(1);
-  }, [tab, selectedPriceCatId, selectedStateCode, loadAnalytics, loadPricesForEditor, loadBuyers, loadSettings]);
+  }, [tab, selectedPriceCatId, loadAnalytics, loadPricesForEditor, loadBuyers, loadSettings]);
 
   const handleSavePrices = async () => {
     if (!selectedPriceCatId) return;
@@ -329,11 +269,12 @@ export function AdminWorkspace({
     try {
       await apiClient.put('/admin/prices/bulk', {
         categoryId: selectedPriceCatId,
-        region: selectedStateCode,
+        region: 'KA',
         items: parsed,
       });
+      analyticsCache.current.clear();
       await onRefreshPublicData();
-      window.alert(`Prices updated for ${selectedStateCode} & 10-day history recorded.`);
+      window.alert('Karnataka (KA) prices updated & 10-day history recorded.');
     } catch (err) {
       window.alert(err instanceof ApiError ? err.message : 'Failed to save prices');
     } finally {
@@ -395,33 +336,14 @@ export function AdminWorkspace({
         name: {
           en: catForm.nameEn.trim(),
           ...(catForm.nameTe.trim() ? { te: catForm.nameTe.trim() } : {}),
+          ...(catForm.nameKn.trim() ? { kn: catForm.nameKn.trim() } : {}),
         },
       });
-      setCatForm({ slug: '', nameEn: '', nameTe: '', type: 'buyers' });
+      setCatForm({ slug: '', nameEn: '', nameTe: '', nameKn: '', type: 'buyers' });
       await Promise.all([loadSettings(1), onRefreshPublicData()]);
       window.alert('Category added to navigation menu.');
     } catch (err) {
       window.alert(err instanceof ApiError ? err.message : 'Failed to add category');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleSaveWeather = async () => {
-    setBusy(true);
-    try {
-      await apiClient.put('/admin/settings/weather', {
-        provider: weatherForm.provider,
-        apiUrl: weatherForm.apiUrl.trim(),
-        ...(weatherForm.apiKey.trim() ? { apiKey: weatherForm.apiKey.trim() } : {}),
-        locationName: weatherForm.locationName.trim(),
-        defaultLat: Number(weatherForm.defaultLat),
-        defaultLon: Number(weatherForm.defaultLon),
-      });
-      await Promise.all([loadSettings(catPage), onRefreshPublicData()]);
-      window.alert('Weather API settings updated.');
-    } catch (err) {
-      window.alert(err instanceof ApiError ? err.message : 'Failed to save weather API');
     } finally {
       setBusy(false);
     }
@@ -461,112 +383,29 @@ export function AdminWorkspace({
 
       {tab === 'analytics' && (
         <div className="stack">
-          <div className="card stack">
-            <h3 style={{ margin: 0, fontSize: 16 }}>Price Update Analytics (State-Wise)</h3>
-
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>
-                Time Period:
-              </span>
-              {RANGE_OPTIONS.map((opt) => (
-                <button
-                  key={opt.key}
-                  type="button"
-                  onClick={() => {
-                    setAnalyticsRange(opt.key);
-                    if (opt.key !== 'custom') {
-                      loadAnalytics(auditPage, 1, { range: opt.key });
-                    }
-                  }}
-                  className={`pill ${analyticsRange === opt.key ? 'active' : ''}`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-
-            {analyticsRange === 'custom' && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-                <input
-                  className="input"
-                  style={{ width: 165 }}
-                  type="date"
-                  value={customStart}
-                  onChange={(e) => setCustomStart(e.target.value)}
-                />
-                <input
-                  className="input"
-                  style={{ width: 165 }}
-                  type="date"
-                  value={customEnd}
-                  onChange={(e) => setCustomEnd(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => loadAnalytics(auditPage, 1, { range: 'custom' })}
-                >
-                  Apply Custom Range
-                </button>
-              </div>
-            )}
-
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>
-                State:
-              </span>
-              {[{ code: 'ALL', name: 'All' }, ...states].map((st) => (
-                <button
-                  key={st.code}
-                  type="button"
-                  onClick={() => {
-                    setAnalyticsRegion(st.code);
-                    loadAnalytics(auditPage, 1, { region: st.code });
-                  }}
-                  className={`pill ${analyticsRegion === st.code ? 'accent-active' : ''}`}
-                >
-                  {st.code}
-                </button>
-              ))}
-            </div>
-
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-              <span style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 600 }}>
-                Count:
-              </span>
-              {ANALYTICS_COUNTS.map((cnt) => (
-                <button
-                  key={cnt}
-                  type="button"
-                  onClick={() => {
-                    setAnalyticsCount(cnt);
-                    loadAnalytics(auditPage, 1, { count: cnt });
-                  }}
-                  className={`pill ${analyticsCount === cnt ? 'active' : ''}`}
-                >
-                  {cnt}c
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* First: Bar Graph */}
-          <StatePriceBarChart
-            bars={stateBars}
-            selectedRegion={analyticsRegion}
-            onSelectRegion={(reg) => {
-              setAnalyticsRegion(reg);
-              loadAnalytics(auditPage, 1, { region: reg });
+          <CountAnalyticsSection
+            analytics={analyticsPayload}
+            activeRange={analyticsRange}
+            selectedCounts={selectedCounts}
+            loading={busy}
+            onSelectRange={(nextRange, startDate, endDate) => {
+              setAnalyticsRange(nextRange);
+              loadAnalytics(auditPage, 1, { range: nextRange, startDate, endDate });
+            }}
+            onToggleCount={(count) => {
+              const exists = selectedCounts.includes(count);
+              let next = exists
+                ? selectedCounts.filter((c) => c !== count)
+                : [...selectedCounts, count];
+              if (next.length === 0) next = [count];
+              next.sort((a, b) => b - a);
+              setSelectedCounts(next);
+              loadAnalytics(auditPage, historyPage, { counts: next });
             }}
           />
 
-          {/* Below Bar Graph: Line Graph */}
-          <StatePriceLineChart series={lineSeries} rangeLabel={rangeWindowLabel} />
-
           <div className="card stack">
-            <h3 style={{ margin: 0, fontSize: 16 }}>
-              Price Updates Log ({analyticsRegion} · {analyticsCount}c)
-            </h3>
+            <h3 style={{ margin: 0, fontSize: 16 }}>Price Updates Log (Karnataka · Paged)</h3>
             {historyRows.length === 0 ? (
               <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
                 No updates recorded for this range.
@@ -584,7 +423,7 @@ export function AdminWorkspace({
                   }}
                 >
                   <span style={{ fontWeight: 600 }}>
-                    {row.date} · {row.region} · {row.count}c
+                    {row.date} · {row.count}c
                   </span>
                   <span
                     style={{
@@ -662,11 +501,7 @@ export function AdminWorkspace({
             {auditLogs.map((log) => (
               <div
                 key={log._id}
-                style={{
-                  padding: '8px 0',
-                  borderBottom: '1px solid #f1f5f9',
-                  fontSize: 13.5,
-                }}
+                style={{ padding: '8px 0', borderBottom: '1px solid #f1f5f9', fontSize: 13.5 }}
               >
                 <div style={{ fontWeight: 600 }}>{log.summary}</div>
                 <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
@@ -686,9 +521,7 @@ export function AdminWorkspace({
 
       {tab === 'prices' && (
         <div className="card stack">
-          <h3 style={{ margin: 0, fontSize: 16 }}>
-            Update State-Wise Count Prices ({selectedStateCode} · INR/kg)
-          </h3>
+          <h3 style={{ margin: 0, fontSize: 16 }}>Update Karnataka Count Prices (KA · INR/kg)</h3>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             {priceCategories.map((c) => (
@@ -699,19 +532,6 @@ export function AdminWorkspace({
                 className={`pill ${selectedPriceCatId === c._id ? 'active' : ''}`}
               >
                 {c.name.en}
-              </button>
-            ))}
-          </div>
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {states.map((st) => (
-              <button
-                key={st.code}
-                type="button"
-                onClick={() => setSelectedStateCode(st.code)}
-                className={`pill ${selectedStateCode === st.code ? 'accent-active' : ''}`}
-              >
-                {st.code} · {st.name}
               </button>
             ))}
           </div>
@@ -806,7 +626,7 @@ export function AdminWorkspace({
             />
             <input
               className="input"
-              placeholder="Buyer Address"
+              placeholder="Buyer Address (Karnataka)"
               value={buyerForm.address}
               onChange={(e) => setBuyerForm((p) => ({ ...p, address: e.target.value }))}
             />
@@ -883,6 +703,12 @@ export function AdminWorkspace({
               value={catForm.nameTe}
               onChange={(e) => setCatForm((p) => ({ ...p, nameTe: e.target.value }))}
             />
+            <input
+              className="input"
+              placeholder="Kannada Title (optional)"
+              value={catForm.nameKn}
+              onChange={(e) => setCatForm((p) => ({ ...p, nameKn: e.target.value }))}
+            />
             <div style={{ display: 'flex', gap: 8 }}>
               {(['price_list', 'buyers', 'calculator'] as const).map((tVal) => (
                 <button
@@ -926,81 +752,23 @@ export function AdminWorkspace({
             </div>
           </div>
 
-          <div className="stack">
-            <div className="card stack">
-              <h3 style={{ margin: 0, fontSize: 16 }}>Weather API Configuration</h3>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {(['open-meteo', 'openweathermap', 'weatherapi', 'custom'] as const).map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => setWeatherForm((prev) => ({ ...prev, provider: p }))}
-                    className={`pill ${weatherForm.provider === p ? 'active' : ''}`}
-                  >
-                    {p}
-                  </button>
-                ))}
-              </div>
-              <input
-                className="input"
-                placeholder="Weather API URL"
-                value={weatherForm.apiUrl}
-                onChange={(e) => setWeatherForm((p) => ({ ...p, apiUrl: e.target.value }))}
-              />
-              <input
-                className="input"
-                type="password"
-                placeholder={
-                  weatherForm.maskedApiKey
-                    ? `API Key (${weatherForm.maskedApiKey})`
-                    : 'API Key (not needed for Open-Meteo)'
-                }
-                value={weatherForm.apiKey}
-                onChange={(e) => setWeatherForm((p) => ({ ...p, apiKey: e.target.value }))}
-              />
-              <input
-                className="input"
-                placeholder="Location Name"
-                value={weatherForm.locationName}
-                onChange={(e) => setWeatherForm((p) => ({ ...p, locationName: e.target.value }))}
-              />
-              <div style={{ display: 'flex', gap: 10 }}>
-                <input
-                  className="input"
-                  placeholder="Lat"
-                  value={weatherForm.defaultLat}
-                  onChange={(e) => setWeatherForm((p) => ({ ...p, defaultLat: e.target.value }))}
-                />
-                <input
-                  className="input"
-                  placeholder="Lon"
-                  value={weatherForm.defaultLon}
-                  onChange={(e) => setWeatherForm((p) => ({ ...p, defaultLon: e.target.value }))}
-                />
-              </div>
-              <button type="button" className="btn btn-primary" onClick={handleSaveWeather}>
-                Save Weather API
-              </button>
-            </div>
-
-            <div className="card stack">
-              <h3 style={{ margin: 0, fontSize: 16 }}>Default WhatsApp Number</h3>
-              <input
-                className="input"
-                placeholder="Primary WhatsApp (e.g. 919848011223)"
-                value={waForm.number}
-                onChange={(e) => setWaForm((p) => ({ ...p, number: e.target.value }))}
-              />
-              <input
-                className="input"
-                placeholder="Pre-filled message"
-                value={waForm.defaultMessage}
-                onChange={(e) => setWaForm((p) => ({ ...p, defaultMessage: e.target.value }))}
-              />
-              <button type="button" className="btn btn-primary" onClick={handleSaveWhatsapp}>
-                Save WhatsApp Settings
-              </button>
-            </div>
+          <div className="card stack">
+            <h3 style={{ margin: 0, fontSize: 16 }}>Default WhatsApp Number</h3>
+            <input
+              className="input"
+              placeholder="Primary WhatsApp (e.g. 919845011223)"
+              value={waForm.number}
+              onChange={(e) => setWaForm((p) => ({ ...p, number: e.target.value }))}
+            />
+            <input
+              className="input"
+              placeholder="Pre-filled message"
+              value={waForm.defaultMessage}
+              onChange={(e) => setWaForm((p) => ({ ...p, defaultMessage: e.target.value }))}
+            />
+            <button type="button" className="btn btn-primary" onClick={handleSaveWhatsapp}>
+              Save WhatsApp Settings
+            </button>
           </div>
         </div>
       )}

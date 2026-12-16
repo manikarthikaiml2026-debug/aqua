@@ -4,15 +4,12 @@ import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { LANGUAGE_OPTIONS } from '../i18n/translations';
 import { COLORS } from '../theme';
-import { AuthUser, StateItem, SupportedLanguage } from '../types';
+import { AuthUser, SupportedLanguage } from '../types';
 
 interface TopBarProps {
   title: string;
   language: SupportedLanguage;
   onSelectLanguage: (lang: SupportedLanguage) => void;
-  states?: StateItem[];
-  selectedStateCode?: string;
-  onSelectState?: (stateCode: string) => void;
   onOpenMenu: () => void;
   onOpenAuth: () => void;
   user: AuthUser | null;
@@ -22,9 +19,6 @@ export function TopBar({
   title,
   language,
   onSelectLanguage,
-  states,
-  selectedStateCode,
-  onSelectState,
   onOpenMenu,
   onOpenAuth,
   user,
@@ -44,7 +38,7 @@ export function TopBar({
 
         <View style={styles.titleBox}>
           <Text style={styles.brand} numberOfLines={1}>
-            {t('appName')}
+            {t('appName')} · {t('karnatakaLabel')}
           </Text>
           <Text style={styles.subtitle} numberOfLines={1}>
             {title}
@@ -67,7 +61,7 @@ export function TopBar({
         </TouchableOpacity>
       </View>
 
-      {/* Regional language selector bar at the top */}
+      {/* Regional language selector: English, Telugu, Kannada */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -88,31 +82,6 @@ export function TopBar({
           );
         })}
       </ScrollView>
-
-      {/* State-wise quick selector bar (AP, KA, TG, TN, KL, etc.) */}
-      {states && states.length > 0 && onSelectState && user?.role !== 'admin' ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.stateRow}
-        >
-          <Text style={styles.stateLabel}>{t('selectState')}:</Text>
-          {states.map((st) => {
-            const active = st.code === selectedStateCode;
-            return (
-              <TouchableOpacity
-                key={st.code}
-                onPress={() => onSelectState(st.code)}
-                style={[styles.stateChip, active && styles.stateChipActive]}
-              >
-                <Text style={[styles.stateText, active && styles.stateTextActive]}>
-                  {st.code} · {st.name}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      ) : null}
     </View>
   );
 }
@@ -143,7 +112,7 @@ const styles = StyleSheet.create({
   },
   brand: {
     color: '#FFFFFF',
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '700',
   },
   subtitle: {
@@ -187,36 +156,5 @@ const styles = StyleSheet.create({
   langTextActive: {
     color: COLORS.primaryDark,
     fontWeight: '700',
-  },
-  stateRow: {
-    alignItems: 'center',
-    gap: 8,
-    paddingTop: 8,
-  },
-  stateLabel: {
-    color: '#CCFBF1',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  stateChip: {
-    paddingHorizontal: 11,
-    paddingVertical: 5,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.35)',
-    backgroundColor: 'rgba(15, 23, 42, 0.16)',
-  },
-  stateChipActive: {
-    backgroundColor: COLORS.accent,
-    borderColor: COLORS.accent,
-  },
-  stateText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  stateTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '800',
   },
 });

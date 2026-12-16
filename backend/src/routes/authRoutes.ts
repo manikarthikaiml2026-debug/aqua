@@ -39,7 +39,7 @@ const registerSchema = z.object({
   email: z.string().trim().email().optional(),
   phone: z.string().trim().min(8).max(20).optional(),
   password: z.string().min(6).max(128),
-  language: z.enum(['en', 'te', 'kn', 'hi', 'ta', 'ml']).optional(),
+  language: z.enum(['en', 'te', 'kn']).optional(),
 });
 
 const refreshSchema = z.object({

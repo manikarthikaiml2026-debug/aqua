@@ -1,15 +1,12 @@
 import { Menu, User } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { LANGUAGE_OPTIONS } from '../i18n/translations';
-import { AuthUser, StateItem, SupportedLanguage } from '../types';
+import { AuthUser, SupportedLanguage } from '../types';
 
 interface TopBarProps {
   title: string;
   language: SupportedLanguage;
   onSelectLanguage: (lang: SupportedLanguage) => void;
-  states: StateItem[];
-  selectedStateCode: string;
-  onSelectState: (code: string) => void;
   onOpenMenu: () => void;
   onOpenAuth: () => void;
   user: AuthUser | null;
@@ -19,9 +16,6 @@ export function TopBar({
   title,
   language,
   onSelectLanguage,
-  states,
-  selectedStateCode,
-  onSelectState,
   onOpenMenu,
   onOpenAuth,
   user,
@@ -37,7 +31,9 @@ export function TopBar({
           </button>
 
           <div className="brand-box">
-            <h1 className="brand-title">{t('appName')}</h1>
+            <h1 className="brand-title">
+              {t('appName')} · {t('karnatakaLabel')}
+            </h1>
             <p className="brand-subtitle">{title}</p>
           </div>
 
@@ -47,7 +43,7 @@ export function TopBar({
           </button>
         </div>
 
-        <div className="chip-scroll" style={{ marginBottom: 6 }}>
+        <div className="chip-scroll">
           {LANGUAGE_OPTIONS.map((opt) => (
             <button
               key={opt.code}
@@ -59,24 +55,6 @@ export function TopBar({
             </button>
           ))}
         </div>
-
-        {states.length > 0 && user?.role !== 'admin' && (
-          <div className="chip-scroll">
-            <span style={{ fontSize: 12, fontWeight: 700, color: '#ccfbf1' }}>
-              {t('selectState')}:
-            </span>
-            {states.map((st) => (
-              <button
-                key={st.code}
-                type="button"
-                onClick={() => onSelectState(st.code)}
-                className={`state-chip ${st.code === selectedStateCode ? 'active' : ''}`}
-              >
-                {st.code} · {st.name}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
     </header>
   );
