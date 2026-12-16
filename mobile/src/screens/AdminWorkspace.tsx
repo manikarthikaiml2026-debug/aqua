@@ -786,7 +786,7 @@ const styles = StyleSheet.create({
   tabBtn: { flex: 1, paddingVertical: 9, alignItems: 'center', borderRadius: 9 },
   tabBtnActive: { backgroundColor: COLORS.primary },
   tabText: { fontSize: 11, fontWeight: '700', color: COLORS.textMuted },
-  tabTextActive: { color: '#FAF7F0' },
+  tabTextActive: { color: '#FFFFFF' },
   scrollContent: { paddingHorizontal: 12, paddingBottom: 30, gap: 12 },
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   kpiCard: {
@@ -837,7 +837,7 @@ const styles = StyleSheet.create({
   },
   pillActive: { backgroundColor: COLORS.primary },
   pillText: { fontSize: 12, fontWeight: '600', color: COLORS.text },
-  pillTextActive: { color: '#FAF7F0' },
+  pillTextActive: { color: '#FFFFFF' },
   priceInputRow: { flexDirection: 'row', gap: 8 },
   input: {
     borderWidth: 1,
@@ -855,7 +855,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 4,
   },
-  primaryBtnText: { color: '#FAF7F0', fontWeight: '700', fontSize: 14 },
+  primaryBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
   secondaryBtn: {
     backgroundColor: COLORS.primaryLight,
     paddingVertical: 11,

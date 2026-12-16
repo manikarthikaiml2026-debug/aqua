@@ -16,31 +16,28 @@ import { AnalyticsRange, PriceAnalyticsPayload } from '../types';
 
 const UP_COLOR = '#15803D';
 const DOWN_COLOR = '#DC2626';
-const FLAT_COLOR = '#4A3423';
-const LINE_COLORS = ['#4A3423', '#B88933', '#7A542E', '#9A6B1F', '#63412C', '#2F5233'];
+const FLAT_COLOR = '#1D4ED8';
+const LINE_COLORS = ['#1D4ED8', '#0284C7', '#0F766E', '#4F46E5', '#2563EB', '#0369A1'];
 const RANGE_KEYS: AnalyticsRange[] = ['10d', '7d', '1m', '1y', 'date', 'custom'];
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function formatDisplayDate(iso: string): string {
   if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
-    const [y, m, d] = iso.split('-');
-    return `${d}/${m}/${y}`;
+    const [, m, d] = iso.split('-');
+    return `${d}/${m}`;
   }
   if (/^\d{4}-\d{2}$/.test(iso)) {
-    const [y, m] = iso.split('-');
-    return `${m}/${y}`;
+    const [, m] = iso.split('-');
+    return MONTH_NAMES[Number(m) - 1] ?? m;
   }
   return iso;
 }
 
-function getDeltaStats(current: number, previous?: number) {
-  if (previous === undefined || previous <= 0) {
-    return { diff: 0, pctText: '0.0%', color: FLAT_COLOR };
-  }
-  const diff = current - previous;
-  const pct = (diff / previous) * 100;
-  if (diff > 0) return { diff, pctText: `+${pct.toFixed(1)}%`, color: UP_COLOR };
-  if (diff < 0) return { diff, pctText: `${pct.toFixed(1)}%`, color: DOWN_COLOR };
-  return { diff: 0, pctText: '0.0%', color: FLAT_COLOR };
+function getTrendColor(current: number, previous?: number): string {
+  if (previous === undefined || previous <= 0) return FLAT_COLOR;
+  if (current > previous) return UP_COLOR;
+  if (current < previous) return DOWN_COLOR;
+  return FLAT_COLOR;
 }
 
 interface CountAnalyticsSectionProps {
@@ -71,6 +68,7 @@ export function CountAnalyticsSection({
 
   const [barFocusCount, setBarFocusCount] = useState<number>(selectedCounts[0] ?? 100);
   const [selectedBarDate, setSelectedBarDate] = useState<string | null>(null);
+  const [selectedLineDate, setSelectedLineDate] = useState<string | null>(null);
 
   const countBars = analytics?.countBars ?? [];
   const series = analytics?.lineSeries ?? [];
@@ -87,9 +85,8 @@ export function CountAnalyticsSection({
     ? `${formatDisplayDate(analytics.meta.startDate)} → ${formatDisplayDate(analytics.meta.endDate)}`
     : '';
 
-  // Chart dimensions
   const width = 320;
-  const barHeight = 205;
+  const barHeight = 215;
   const padLeft = 40;
   const padRight = 10;
   const padTop = 30;
@@ -103,24 +100,25 @@ export function CountAnalyticsSection({
   const barW = Math.min(24, Math.max(6, slotW * 0.65));
   const barLabelStep = Math.max(1, Math.ceil(dateBars.length / 5));
 
-  // Line Graph dimensions
-  const lineHeight = 195;
+  const lineHeight = 210;
   const linePlotH = lineHeight - padTop - padBottom;
   const allLinePrices = series.flatMap((s) => s.points.map((p) => p.price));
   const minLineVal = allLinePrices.length ? Math.min(...allLinePrices) - 10 : 100;
   const maxLineVal = allLinePrices.length ? Math.max(...allLinePrices) + 10 : 500;
   const lineRange = Math.max(1, maxLineVal - minLineVal);
 
+  const sampleDates = Array.from(
+    new Set(series.flatMap((s) => s.points.map((p) => p.date)))
+  ).sort();
+
   const getX = (idx: number, total: number) =>
-    padLeft + (idx / Math.max(1, total - 1)) * plotW;
+    total <= 1 ? padLeft + plotW / 2 : padLeft + (idx / (total - 1)) * plotW;
   const getY = (price: number) =>
     padTop + linePlotH - ((price - minLineVal) / lineRange) * linePlotH;
 
-  const sampleDates =
-    series.find((s) => s.points.length > 0)?.points.map((p) => p.date) ?? [];
-
   const handleRangePress = (key: AnalyticsRange) => {
     setSelectedBarDate(null);
+    setSelectedLineDate(null);
     if (key === 'custom') {
       setShowCustomInputs(true);
       setShowDateInput(false);
@@ -142,6 +140,7 @@ export function CountAnalyticsSection({
       return;
     }
     setSelectedBarDate(null);
+    setSelectedLineDate(null);
     onSelectRange('date', singleDate, singleDate);
   };
 
@@ -151,6 +150,7 @@ export function CountAnalyticsSection({
       return;
     }
     setSelectedBarDate(null);
+    setSelectedLineDate(null);
     onSelectRange('custom', startDate, endDate);
   };
 
@@ -167,13 +167,25 @@ export function CountAnalyticsSection({
     : dateBars.length - 1;
   const selectedBarPoint = selectedBarIdx >= 0 ? dateBars[selectedBarIdx] : undefined;
   const selectedBarPrev = selectedBarIdx > 0 ? dateBars[selectedBarIdx - 1] : undefined;
-  const selectedBarMeta = selectedBarPoint
-    ? getDeltaStats(selectedBarPoint.price, selectedBarPrev?.price)
-    : null;
-  const overallBarMeta =
-    dateBars.length >= 2
-      ? getDeltaStats(dateBars[dateBars.length - 1].price, dateBars[0].price)
-      : null;
+  const selectedBarColor = selectedBarPoint
+    ? getTrendColor(selectedBarPoint.price, selectedBarPrev?.price)
+    : FLAT_COLOR;
+
+  const activeLineIdx = selectedLineDate ? sampleDates.indexOf(selectedLineDate) : -1;
+  const activeLineEntries =
+    selectedLineDate && activeLineIdx >= 0
+      ? series
+          .map((s, sIdx) => {
+            const pt = s.points.find((p) => p.date === selectedLineDate);
+            if (!pt) return null;
+            return {
+              count: s.count,
+              price: pt.price,
+              color: LINE_COLORS[sIdx % LINE_COLORS.length],
+            };
+          })
+          .filter((x): x is { count: number; price: number; color: string } => Boolean(x))
+      : [];
 
   return (
     <View style={{ gap: 12 }}>
@@ -258,7 +270,7 @@ export function CountAnalyticsSection({
           ) : null}
           {countBars.length === 0 ? (
             <Text style={styles.empty}>
-              No price records on or before {analytics.meta.searchedDate}.
+              No price records on or before {formatDisplayDate(analytics.meta.searchedDate)}.
             </Text>
           ) : (
             <View style={styles.pillRow}>
@@ -272,7 +284,7 @@ export function CountAnalyticsSection({
                     borderRadius: 10,
                   }}
                 >
-                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: COLORS.primaryDark }}>
+                  <Text style={{ fontSize: 13.5, fontWeight: '800', color: COLORS.primaryDark }}>
                     {b.count}c: ₹{b.latestPrice}
                   </Text>
                 </View>
@@ -288,34 +300,21 @@ export function CountAnalyticsSection({
           <Text style={styles.subHeading}>
             {t('barGraphTitle')} ({activeBarCount}c)
           </Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            {overallBarMeta ? (
-              <Text
-                style={{
-                  fontSize: 11.5,
-                  fontWeight: '800',
-                  color: overallBarMeta.color,
-                  backgroundColor:
-                    overallBarMeta.diff > 0
-                      ? '#DCFCE7'
-                      : overallBarMeta.diff < 0
-                        ? '#FEE2E2'
-                        : COLORS.surface,
-                  paddingHorizontal: 7,
-                  paddingVertical: 2,
-                  borderRadius: 8,
-                }}
-              >
-                {overallBarMeta.diff > 0 ? '▲ ' : overallBarMeta.diff < 0 ? '▼ ' : ''}
-                {overallBarMeta.pctText}
-              </Text>
-            ) : null}
-            {selectedBarPoint && selectedBarMeta ? (
-              <Text style={{ fontSize: 11.5, fontWeight: '700', color: selectedBarMeta.color }}>
-                {formatDisplayDate(selectedBarPoint.date)}: ₹{selectedBarPoint.price} ({selectedBarMeta.pctText})
-              </Text>
-            ) : null}
-          </View>
+          {selectedBarPoint ? (
+            <Text
+              style={{
+                fontSize: 14,
+                fontWeight: '800',
+                color: selectedBarColor,
+                backgroundColor: COLORS.primaryLight,
+                paddingHorizontal: 8,
+                paddingVertical: 3,
+                borderRadius: 8,
+              }}
+            >
+              {formatDisplayDate(selectedBarPoint.date)}: ₹{selectedBarPoint.price}
+            </Text>
+          ) : null}
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -347,8 +346,8 @@ export function CountAnalyticsSection({
               const labelVal = Math.round(maxBarVal * (1 - frac));
               return (
                 <React.Fragment key={frac}>
-                  <Line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#E3D5BA" />
-                  <SvgText x={4} y={y + 4} fontSize="9" fill="#6E5D4F">
+                  <Line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#E2E8F0" />
+                  <SvgText x={4} y={y + 4} fontSize="9" fill="#475569">
                     ₹{labelVal}
                   </SvgText>
                 </React.Fragment>
@@ -356,16 +355,25 @@ export function CountAnalyticsSection({
             })}
 
             {dateBars.map((pt, idx) => {
-              const x = padLeft + idx * slotW + (slotW - barW) / 2;
+              const slotX = padLeft + idx * slotW;
+              const x = slotX + (slotW - barW) / 2;
               const h = maxBarVal > 0 ? Math.max(2, (pt.price / maxBarVal) * barPlotH) : 2;
               const y = padTop + barPlotH - h;
               const isSelected = selectedBarPoint?.date === pt.date;
               const showTick = idx % barLabelStep === 0 || idx === dateBars.length - 1;
               const dateLabel = formatDisplayDate(pt.date);
               const prevPrice = idx > 0 ? dateBars[idx - 1].price : undefined;
-              const { color: barColor, pctText } = getDeltaStats(pt.price, prevPrice);
+              const barColor = getTrendColor(pt.price, prevPrice);
               return (
                 <React.Fragment key={pt.date}>
+                  <Rect
+                    x={slotX}
+                    y={0}
+                    width={slotW}
+                    height={barHeight}
+                    fill="transparent"
+                    onPress={() => setSelectedBarDate(pt.date)}
+                  />
                   <Rect
                     x={x}
                     y={y}
@@ -373,43 +381,29 @@ export function CountAnalyticsSection({
                     height={h}
                     rx={3}
                     fill={barColor}
-                    stroke={isSelected ? '#2A1E16' : 'none'}
+                    stroke={isSelected ? '#1E3A8A' : 'none'}
                     strokeWidth={isSelected ? 1.8 : 0}
                     onPress={() => setSelectedBarDate(pt.date)}
                   />
                   {dateBars.length <= 10 && (
-                    <>
-                      <SvgText
-                        x={x + barW / 2}
-                        y={Math.max(10, y - 13)}
-                        fontSize="7.5"
-                        fontWeight="bold"
-                        fill={barColor}
-                        textAnchor="middle"
-                      >
-                        ₹{pt.price}
-                      </SvgText>
-                      {idx > 0 && (
-                        <SvgText
-                          x={x + barW / 2}
-                          y={Math.max(18, y - 3)}
-                          fontSize="6.5"
-                          fontWeight="bold"
-                          fill={barColor}
-                          textAnchor="middle"
-                        >
-                          {pctText}
-                        </SvgText>
-                      )}
-                    </>
+                    <SvgText
+                      x={x + barW / 2}
+                      y={Math.max(13, y - 6)}
+                      fontSize="10.5"
+                      fontWeight="bold"
+                      fill={barColor}
+                      textAnchor="middle"
+                    >
+                      ₹{pt.price}
+                    </SvgText>
                   )}
                   {showTick && (
                     <SvgText
                       x={x + barW / 2}
                       y={barHeight - 8}
-                      fontSize="7"
+                      fontSize="8"
                       fontWeight="bold"
-                      fill={isSelected ? barColor : '#4A3423'}
+                      fill={isSelected ? barColor : '#475569'}
                       textAnchor="middle"
                     >
                       {dateLabel}
@@ -424,9 +418,27 @@ export function CountAnalyticsSection({
 
       {/* Below Bar Graph: Line Graph (Date-Wise Price Trend) */}
       <View style={styles.card}>
-        <Text style={styles.subHeading}>
-          {t('lineGraphTitle')} {windowLabel ? `(${windowLabel})` : ''}
-        </Text>
+        <View style={styles.rowBetween}>
+          <Text style={[styles.subHeading, { flex: 1 }]}>
+            {t('lineGraphTitle')} {windowLabel ? `(${windowLabel})` : ''}
+          </Text>
+          {selectedLineDate && activeLineEntries.length > 0 ? (
+            <Text
+              style={{
+                fontSize: 12.5,
+                fontWeight: '800',
+                color: COLORS.primaryDark,
+                backgroundColor: COLORS.primaryLight,
+                paddingHorizontal: 8,
+                paddingVertical: 3,
+                borderRadius: 8,
+              }}
+            >
+              {formatDisplayDate(selectedLineDate)}:{' '}
+              {activeLineEntries.map((e) => `${e.count}c ₹${e.price}`).join(' · ')}
+            </Text>
+          ) : null}
+        </View>
 
         <View style={styles.pillRow}>
           {availableCounts.map((cnt) => {
@@ -453,26 +465,41 @@ export function CountAnalyticsSection({
                 const labelVal = Math.round(maxLineVal - frac * lineRange);
                 return (
                   <React.Fragment key={frac}>
-                    <Line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#E3D5BA" />
-                    <SvgText x={4} y={y + 4} fontSize="9" fill="#6E5D4F">
+                    <Line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#E2E8F0" />
+                    <SvgText x={4} y={y + 4} fontSize="9" fill="#475569">
                       ₹{labelVal}
                     </SvgText>
                   </React.Fragment>
                 );
               })}
 
+              {activeLineIdx >= 0 && (
+                <Line
+                  x1={getX(activeLineIdx, sampleDates.length)}
+                  y1={padTop}
+                  x2={getX(activeLineIdx, sampleDates.length)}
+                  y2={padTop + linePlotH}
+                  stroke="#93C5FD"
+                  strokeWidth="1.5"
+                  strokeDasharray="3 3"
+                />
+              )}
+
               {series.map((s, sIdx) => {
                 if (s.points.length === 0) return null;
                 const baseColor = LINE_COLORS[sIdx % LINE_COLORS.length];
                 const singleSeriesMode = series.filter((x) => x.points.length > 0).length === 1;
-                const poly = s.points
-                  .map((pt, idx) => `${getX(idx, s.points.length)},${getY(pt.price)}`)
-                  .join(' ');
+                const mappedPoints = s.points.map((pt) => {
+                  const dateIdx = sampleDates.indexOf(pt.date);
+                  const xIdx = dateIdx >= 0 ? dateIdx : 0;
+                  return { ...pt, cx: getX(xIdx, sampleDates.length), cy: getY(pt.price) };
+                });
+                const poly = mappedPoints.map((pt) => `${pt.cx},${pt.cy}`).join(' ');
                 return (
                   <React.Fragment key={s.count}>
-                    {singleSeriesMode && s.points.length > 1 ? (
-                      s.points.slice(1).map((pt, idx) => {
-                        const prev = s.points[idx];
+                    {singleSeriesMode && mappedPoints.length > 1 ? (
+                      mappedPoints.slice(1).map((pt, idx) => {
+                        const prev = mappedPoints[idx];
                         const segColor =
                           pt.price > prev.price
                             ? UP_COLOR
@@ -482,69 +509,158 @@ export function CountAnalyticsSection({
                         return (
                           <Line
                             key={`${s.count}-seg-${pt.date}`}
-                            x1={getX(idx, s.points.length)}
-                            y1={getY(prev.price)}
-                            x2={getX(idx + 1, s.points.length)}
-                            y2={getY(pt.price)}
+                            x1={prev.cx}
+                            y1={prev.cy}
+                            x2={pt.cx}
+                            y2={pt.cy}
                             stroke={segColor}
                             strokeWidth="2.5"
                           />
                         );
                       })
                     ) : (
-                      <Polyline fill="none" stroke={baseColor} strokeWidth="2.2" points={poly} />
+                      <Polyline fill="none" stroke={baseColor} strokeWidth="2.3" points={poly} />
                     )}
-                    {s.points.length <= 31 &&
-                      s.points.map((pt, idx) => {
-                        const prev = idx > 0 ? s.points[idx - 1].price : undefined;
-                        const dotColor =
-                          prev === undefined
-                            ? baseColor
-                            : pt.price > prev
-                              ? UP_COLOR
-                              : pt.price < prev
-                                ? DOWN_COLOR
-                                : baseColor;
-                        return (
-                          <Circle
-                            key={`${s.count}-${pt.date}`}
-                            cx={getX(idx, s.points.length)}
-                            cy={getY(pt.price)}
-                            r="2.8"
-                            fill={dotColor}
-                          />
-                        );
-                      })}
+                    {mappedPoints.map((pt, idx) => {
+                      const prev = idx > 0 ? mappedPoints[idx - 1].price : undefined;
+                      const dotColor =
+                        prev === undefined
+                          ? baseColor
+                          : pt.price > prev
+                            ? UP_COLOR
+                            : pt.price < prev
+                              ? DOWN_COLOR
+                              : baseColor;
+                      const isActive = pt.date === selectedLineDate;
+                      if (!isActive && mappedPoints.length > 31) return null;
+                      return (
+                        <Circle
+                          key={`${s.count}-${pt.date}`}
+                          cx={pt.cx}
+                          cy={pt.cy}
+                          r={isActive ? 5 : 2.9}
+                          fill={dotColor}
+                          stroke={isActive ? '#FFFFFF' : 'none'}
+                          strokeWidth={isActive ? 1.5 : 0}
+                        />
+                      );
+                    })}
                   </React.Fragment>
                 );
               })}
 
               {sampleDates.length > 0 && (
                 <>
-                  <SvgText x={padLeft} y={lineHeight - 6} fontSize="8.5" fill="#6E5D4F">
+                  <SvgText x={padLeft} y={lineHeight - 6} fontSize="8.5" fill="#475569">
                     {formatDisplayDate(sampleDates[0])}
                   </SvgText>
-                  <SvgText
-                    x={padLeft + plotW / 2 - 20}
-                    y={lineHeight - 6}
-                    fontSize="8.5"
-                    fill="#6E5D4F"
-                  >
-                    {sampleDates[Math.floor(sampleDates.length / 2)]
-                      ? formatDisplayDate(sampleDates[Math.floor(sampleDates.length / 2)])
-                      : ''}
-                  </SvgText>
-                  <SvgText x={width - padRight - 46} y={lineHeight - 6} fontSize="8.5" fill="#6E5D4F">
-                    {formatDisplayDate(sampleDates[sampleDates.length - 1])}
-                  </SvgText>
+                  {sampleDates.length > 2 && (
+                    <SvgText
+                      x={padLeft + plotW / 2}
+                      y={lineHeight - 6}
+                      fontSize="8.5"
+                      fill="#475569"
+                      textAnchor="middle"
+                    >
+                      {formatDisplayDate(sampleDates[Math.floor(sampleDates.length / 2)])}
+                    </SvgText>
+                  )}
+                  {sampleDates.length > 1 && (
+                    <SvgText
+                      x={width - padRight}
+                      y={lineHeight - 6}
+                      fontSize="8.5"
+                      fill="#475569"
+                      textAnchor="end"
+                    >
+                      {formatDisplayDate(sampleDates[sampleDates.length - 1])}
+                    </SvgText>
+                  )}
                 </>
+              )}
+
+              {/* Full-width touch columns across the entire line graph */}
+              {sampleDates.map((d, idx) => {
+                const slotWidth = width / Math.max(1, sampleDates.length);
+                const xStart =
+                  sampleDates.length <= 1
+                    ? 0
+                    : idx === 0
+                      ? 0
+                      : (getX(idx - 1, sampleDates.length) + getX(idx, sampleDates.length)) / 2;
+                const xEnd =
+                  sampleDates.length <= 1
+                    ? width
+                    : idx === sampleDates.length - 1
+                      ? width
+                      : (getX(idx, sampleDates.length) + getX(idx + 1, sampleDates.length)) / 2;
+                const colWidth = Math.max(slotWidth * 0.5, xEnd - xStart);
+                return (
+                  <Rect
+                    key={`hit-${d}`}
+                    x={xStart}
+                    y={0}
+                    width={colWidth}
+                    height={lineHeight}
+                    fill="transparent"
+                    onPress={() => setSelectedLineDate((prev) => (prev === d ? null : d))}
+                  />
+                );
+              })}
+
+              {activeLineIdx >= 0 && activeLineEntries.length > 0 && selectedLineDate && (
+                (() => {
+                  const pointX = getX(activeLineIdx, sampleDates.length);
+                  const tipW = 104;
+                  const tipH = 22 + activeLineEntries.length * 16;
+                  const tipX =
+                    pointX + 8 + tipW <= width - 4
+                      ? pointX + 8
+                      : Math.max(padLeft, pointX - tipW - 8);
+                  const tipY = 6;
+                  return (
+                    <>
+                      <Rect
+                        x={tipX}
+                        y={tipY}
+                        width={tipW}
+                        height={tipH}
+                        rx={8}
+                        fill="#FFFFFF"
+                        stroke="#1D4ED8"
+                        strokeWidth="1.4"
+                      />
+                      <SvgText
+                        x={tipX + 8}
+                        y={tipY + 13}
+                        fontSize="9"
+                        fontWeight="bold"
+                        fill="#475569"
+                      >
+                        {formatDisplayDate(selectedLineDate)}
+                      </SvgText>
+                      {activeLineEntries.map((entry, i) => (
+                        <SvgText
+                          key={entry.count}
+                          x={tipX + 8}
+                          y={tipY + 29 + i * 15}
+                          fontSize="11.5"
+                          fontWeight="bold"
+                          fill={entry.color}
+                        >
+                          {entry.count}c: ₹{entry.price}
+                        </SvgText>
+                      ))}
+                    </>
+                  );
+                })()
               )}
             </Svg>
 
             <View style={styles.legendWrap}>
               {series.map((s, idx) => {
                 const firstPrice = s.points[0]?.price;
-                const { diff, pctText, color } = getDeltaStats(s.latest, firstPrice);
+                const color = getTrendColor(s.latest, firstPrice);
                 return (
                   <View key={s.count} style={styles.legendItem}>
                     <View
@@ -555,9 +671,7 @@ export function CountAnalyticsSection({
                     />
                     <Text style={styles.legendText}>
                       {s.count}c:{' '}
-                      <Text style={{ color, fontWeight: '800' }}>
-                        ₹{s.latest} {diff > 0 ? '▲' : diff < 0 ? '▼' : ''} {pctText}
-                      </Text>{' '}
+                      <Text style={{ color, fontWeight: '800', fontSize: 14 }}>₹{s.latest}</Text>{' '}
                       (₹{s.min}–₹{s.max})
                     </Text>
                   </View>
@@ -580,7 +694,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     gap: 8,
   },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 },
   heading: { fontSize: 16, fontWeight: '700', color: COLORS.text },
   subHeading: { fontSize: 14.5, fontWeight: '700', color: COLORS.text },
   pillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
@@ -594,7 +708,7 @@ const styles = StyleSheet.create({
   },
   pillActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
   pillText: { fontSize: 12, fontWeight: '600', color: COLORS.text },
-  pillTextActive: { color: '#FAF7F0' },
+  pillTextActive: { color: '#FFFFFF' },
   customRow: { flexDirection: 'row', gap: 8 },
   input: {
     borderWidth: 1,
@@ -613,8 +727,8 @@ const styles = StyleSheet.create({
   },
   applyBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
   empty: { fontSize: 13, color: COLORS.textMuted, textAlign: 'center', paddingVertical: 14 },
-  legendWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  legendWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   dot: { width: 9, height: 9, borderRadius: 4.5 },
-  legendText: { fontSize: 11.5, fontWeight: '600', color: COLORS.text },
+  legendText: { fontSize: 12, fontWeight: '600', color: COLORS.text },
 });

@@ -1,22 +1,22 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 :root {
-  --primary: #4a3423;
-  --primary-dark: #2f1f14;
-  --primary-light: #f3e7c9;
-  --accent: #a67c2e;
-  --gold-soft: #d9b86c;
-  --whatsapp: #2f5233;
-  --call: #4b3d33;
-  --bg: #faf7f0;
-  --card: #fffdf8;
-  --surface: #f5efe1;
-  --text: #2a1e16;
-  --text-muted: #6e5d4f;
-  --border: #e3d5ba;
+  --primary: #1d4ed8;
+  --primary-dark: #1e3a8a;
+  --primary-light: #dbeafe;
+  --accent: #2563eb;
+  --gold-soft: #93c5fd;
+  --whatsapp: #15803d;
+  --call: #1d4ed8;
+  --bg: #ffffff;
+  --card: #ffffff;
+  --surface: #f8fafc;
+  --text: #0f172a;
+  --text-muted: #475569;
+  --border: #e2e8f0;
   --success: #15803d;
   --danger: #dc2626;
-  --warning: #9a6b1f;
+  --warning: #d97706;
 }
 
 * {
@@ -44,13 +44,13 @@ select {
 }
 
 .topbar {
-  background: linear-gradient(135deg, #4a3423 0%, #6d4e2e 58%, #8f6b36 100%);
-  color: #faf7f0;
+  background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 58%, #2563eb 100%);
+  color: #ffffff;
   padding: 12px 18px 14px;
-  border-bottom: 2px solid #d9b86c;
+  border-bottom: 2px solid #93c5fd;
   border-bottom-left-radius: 18px;
   border-bottom-right-radius: 18px;
-  box-shadow: 0 6px 20px rgba(47, 31, 20, 0.22);
+  box-shadow: 0 6px 20px rgba(29, 78, 216, 0.2);
   position: sticky;
   top: 0;
   z-index: 20;
@@ -100,7 +100,7 @@ select {
 .brand-subtitle {
   margin: 2px 0 0;
   font-size: 12px;
-  color: #f4e3b8;
+  color: #dbeafe;
 }
 
 .account-pill {
@@ -134,8 +134,8 @@ select {
   border: none;
   padding: 6px 13px;
   border-radius: 999px;
-  background: rgba(250, 247, 240, 0.16);
-  color: #f4e9d2;
+  background: rgba(255, 255, 255, 0.16);
+  color: #eff6ff;
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
@@ -143,7 +143,7 @@ select {
 }
 
 .lang-chip.active {
-  background: #f3e7c9;
+  background: #ffffff;
   color: var(--primary-dark);
   font-weight: 700;
 }

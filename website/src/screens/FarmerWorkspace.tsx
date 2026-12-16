@@ -60,7 +60,7 @@ export function FarmerWorkspace({
   const handleDownloadOrShareRateCard = async () => {
     if (!rateCardRef.current) return;
     try {
-      const dataUrl = await toPng(rateCardRef.current, { pixelRatio: 2, backgroundColor: '#fffdf8' });
+      const dataUrl = await toPng(rateCardRef.current, { pixelRatio: 2, backgroundColor: '#ffffff' });
       const blob = await (await fetch(dataUrl)).blob();
       const file = new File([blob], 'aquaprice-karnataka.png', { type: 'image/png' });
 
@@ -96,8 +96,8 @@ export function FarmerWorkspace({
       {offlineMode && (
         <div
           style={{
-            background: '#f3e7c9',
-            color: '#6e5018',
+            background: '#dbeafe',
+            color: '#1e3a8a',
             padding: '10px 14px',
             borderRadius: 10,
             display: 'flex',
@@ -211,10 +211,6 @@ export function FarmerWorkspace({
                 <tbody>
                   {prices.map((item) => {
                     const delta = item.previousPrice ? item.price - item.previousPrice : 0;
-                    const pct =
-                      item.previousPrice > 0
-                        ? ((delta / item.previousPrice) * 100).toFixed(1)
-                        : '0.0';
                     const trendColor =
                       delta > 0
                         ? 'var(--success)'
@@ -228,14 +224,14 @@ export function FarmerWorkspace({
                         onClick={() => onOpenSellModal(item.count)}
                       >
                         <td style={{ fontWeight: 700 }}>{item.count} Count</td>
-                        <td style={{ textAlign: 'right', fontWeight: 800, color: trendColor, fontSize: 16 }}>
+                        <td style={{ textAlign: 'right', fontWeight: 800, color: trendColor, fontSize: 18 }}>
                           ₹{item.price}
                         </td>
                         <td
                           style={{
                             textAlign: 'right',
                             fontWeight: 700,
-                            fontSize: 12.5,
+                            fontSize: 13,
                             color:
                               delta > 0
                                 ? 'var(--success)'
@@ -245,10 +241,10 @@ export function FarmerWorkspace({
                           }}
                         >
                           {delta > 0
-                            ? `▲ +₹${delta} (+${pct}%)`
+                            ? `▲ +₹${delta}`
                             : delta < 0
-                              ? `▼ -₹${Math.abs(delta)} (${pct}%)`
-                              : '— 0.0%'}
+                              ? `▼ -₹${Math.abs(delta)}`
+                              : '— ₹0'}
                         </td>
                       </tr>
                     );

@@ -195,10 +195,6 @@ export function FarmerWorkspace({
 
             {prices.map((item) => {
               const delta = item.previousPrice ? item.price - item.previousPrice : 0;
-              const pct =
-                item.previousPrice > 0
-                  ? ((delta / item.previousPrice) * 100).toFixed(1)
-                  : '0.0';
               const trendColor =
                 delta > 0
                   ? COLORS.success
@@ -231,10 +227,10 @@ export function FarmerWorkspace({
                     ]}
                   >
                     {delta > 0
-                      ? `▲ +₹${delta} (+${pct}%)`
+                      ? `▲ +₹${delta}`
                       : delta < 0
-                        ? `▼ -₹${Math.abs(delta)} (${pct}%)`
-                        : '— 0.0%'}
+                        ? `▼ -₹${Math.abs(delta)}`
+                        : '— ₹0'}
                   </Text>
                 </TouchableOpacity>
               );
@@ -319,8 +315,8 @@ const styles = StyleSheet.create({
     borderBottomColor: COLORS.surface,
   },
   tdCount: { fontSize: 14, fontWeight: '700', color: COLORS.text },
-  tdPrice: { fontSize: 16, fontWeight: '800', color: COLORS.primaryDark },
-  tdDelta: { fontSize: 12, fontWeight: '700' },
+  tdPrice: { fontSize: 18, fontWeight: '800', color: COLORS.primaryDark },
+  tdDelta: { fontSize: 12.5, fontWeight: '700' },
   ctaRow: { flexDirection: 'row', gap: 10 },
   sellBtn: {
     flex: 1,
