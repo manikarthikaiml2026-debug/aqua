@@ -1,0 +1,191 @@
+import { Types } from 'mongoose';
+import { normalizeRegion } from '../config/states';
+import { AuditLog, Category, PriceEntry, PriceHistory } from '../models';
+import { AppError } from '../utils/errors';
+
+function toUtcDateString(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+export async function getLivePrices(params: { categoryId?: string; region?: string }) {
+  const region = normalizeRegion(params.region);
+  let categoryObjectId: Types.ObjectId | null = null;
+
+  if (params.categoryId) {
+    if (!Types.ObjectId.isValid(params.categoryId)) {
+      throw new AppError(400, 'Invalid categoryId', 'INVALID_CATEGORY_ID');
+    }
+    categoryObjectId = new Types.ObjectId(params.categoryId);
+  } else {
+    const defaultCat = await Category.findOne({ isActive: true, type: 'price_list' })
+      .sort({ sortOrder: 1 })
+      .lean();
+    if (!defaultCat) return { category: null, items: [], updatedAt: null };
+    categoryObjectId = defaultCat._id;
+  }
+
+  const [category, items] = await Promise.all([
+    Category.findById(categoryObjectId).lean(),
+    PriceEntry.find({ categoryId: categoryObjectId, region }).sort({ count: 1 }).lean(),
+  ]);
+
+  const latestUpdatedAt =
+    items.length > 0
+      ? items.reduce((max, item) => (item.updatedAt > max ? item.updatedAt : max), items[0].updatedAt)
+      : null;
+
+  return {
+    category,
+    region,
+    items,
+    updatedAt: latestUpdatedAt,
+  };
+}
+
+export async function getPriceTrend(params: {
+  categoryId?: string;
+  counts?: number[];
+  days?: number;
+  region?: string;
+}) {
+  const region = normalizeRegion(params.region);
+  const days = Math.min(30, Math.max(2, params.days ?? 10));
+  const counts = params.counts && params.counts.length > 0 ? params.counts : [100, 90, 80];
+
+  let categoryObjectId: Types.ObjectId | null = null;
+  if (params.categoryId) {
+    if (!Types.ObjectId.isValid(params.categoryId)) {
+      throw new AppError(400, 'Invalid categoryId', 'INVALID_CATEGORY_ID');
+    }
+    categoryObjectId = new Types.ObjectId(params.categoryId);
+  } else {
+    const defaultCat = await Category.findOne({ isActive: true, type: 'price_list' })
+      .sort({ sortOrder: 1 })
+      .lean();
+    if (!defaultCat) return { days, counts, series: [] };
+    categoryObjectId = defaultCat._id;
+  }
+
+  const startDate = new Date();
+  startDate.setUTCDate(startDate.getUTCDate() - (days - 1));
+  const startDateStr = toUtcDateString(startDate);
+
+  // Uses compound index { categoryId: 1, region: 1, count: 1, date: -1 }
+  const rows = await PriceHistory.find({
+    categoryId: categoryObjectId,
+    region,
+    count: { $in: counts },
+    date: { $gte: startDateStr },
+  })
+    .sort({ date: 1 })
+    .lean();
+
+  const grouped = new Map<number, Array<{ date: string; price: number }>>();
+  for (const c of counts) grouped.set(c, []);
+  for (const row of rows) {
+    const arr = grouped.get(row.count);
+    if (arr) {
+      arr.push({ date: row.date, price: row.price });
+    }
+  }
+
+  const series = counts.map((count) => {
+    const points = grouped.get(count) ?? [];
+    const prices = points.map((p) => p.price);
+    return {
+      count,
+      points,
+      min: prices.length ? Math.min(...prices) : 0,
+      max: prices.length ? Math.max(...prices) : 0,
+      latest: prices.length ? prices[prices.length - 1] : 0,
+    };
+  });
+
+  return { days, counts, region, series };
+}
+
+export async function bulkUpdatePrices(params: {
+  adminId: string;
+  categoryId: string;
+  region?: string;
+  unit?: string;
+  items: Array<{ count: number; price: number }>;
+}) {
+  if (!Types.ObjectId.isValid(params.categoryId)) {
+    throw new AppError(400, 'Invalid categoryId', 'INVALID_CATEGORY_ID');
+  }
+  const category = await Category.findById(params.categoryId).lean();
+  if (!category) {
+    throw new AppError(404, 'Category not found', 'CATEGORY_NOT_FOUND');
+  }
+
+  const region = normalizeRegion(params.region);
+  const unit = params.unit?.trim() || 'INR/kg';
+  const todayStr = toUtcDateString(new Date());
+
+  const existingEntries = await PriceEntry.find({
+    categoryId: category._id,
+    region,
+    count: { $in: params.items.map((i) => i.count) },
+  }).lean();
+
+  const existingByCount = new Map<number, number>(
+    existingEntries.map((e) => [e.count, e.price])
+  );
+
+  const entryOps = params.items.map((item) => {
+    const prev = existingByCount.get(item.count) ?? item.price;
+    return {
+      updateOne: {
+        filter: { categoryId: category._id, region, count: item.count },
+        update: {
+          $set: {
+            price: item.price,
+            previousPrice: prev !== item.price ? prev : existingByCount.get(item.count) ?? 0,
+            unit,
+            updatedBy: new Types.ObjectId(params.adminId),
+          },
+        },
+        upsert: true,
+      },
+    };
+  });
+
+  const historyOps = params.items.map((item) => ({
+    updateOne: {
+      filter: { categoryId: category._id, region, count: item.count, date: todayStr },
+      update: {
+        $set: {
+          price: item.price,
+          updatedBy: new Types.ObjectId(params.adminId),
+          recordedAt: new Date(),
+        },
+      },
+      upsert: true,
+    },
+  }));
+
+  await Promise.all([
+    PriceEntry.bulkWrite(entryOps),
+    PriceHistory.bulkWrite(historyOps),
+    AuditLog.create({
+      adminId: new Types.ObjectId(params.adminId),
+      entityType: 'price',
+      entityId: String(category._id),
+      action: 'BULK_UPDATE_PRICES',
+      summary: `Updated ${params.items.length} count prices for ${category.name.en} [${region}]`,
+      diff: {
+        category: category.name.en,
+        region,
+        date: todayStr,
+        changes: params.items.map((i) => ({
+          count: i.count,
+          oldPrice: existingByCount.get(i.count) ?? null,
+          newPrice: i.price,
+        })),
+      },
+    }),
+  ]);
+
+  return getLivePrices({ categoryId: String(category._id), region });
+}

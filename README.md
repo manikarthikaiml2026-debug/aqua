@@ -1,0 +1,41 @@
+# AquaPrice — Aquaculture Price & Buyer Connect Platform
+
+A React Native (Expo) mobile application with a Node.js + Express + MongoDB backend supporting both **Farmers** (open browse, count-wise shrimp/prawn rates, 10-day price trends, 6 regional languages, pond weather, calculator, rate-card screenshot sharing, and direct Call/WhatsApp buyer connect) and **Admin** (hidden single-login access, daily price updates, dynamic menu categories, buyer directory, Weather API settings, Resend email integration, and server-side paginated analytics).
+
+## Quick Start
+
+### 1. Backend (`backend/`)
+1. Copy `backend/.env.example` to `backend/.env` and configure:
+   - `MONGO_URI` (local MongoDB or MongoDB Atlas URI)
+   - `ADMIN_EMAIL` and `ADMIN_PASSWORD` (your hidden admin credentials)
+   - `RESEND_API_KEY` and `RESEND_FROM_EMAIL` (for password reset OTP and account-deletion emails)
+   - `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `SETTINGS_ENCRYPTION_KEY`
+2. Install & seed:
+   ```powershell
+   cd backend
+   npm install
+   npm run seed
+   npm run dev
+   ```
+3. Run tests (including MongoDB `IXSCAN` index verification):
+   ```powershell
+   npm test
+   ```
+
+### 2. Mobile App (`mobile/`)
+1. Optionally copy `mobile/.env.example` to `mobile/.env` if targeting a remote backend URL.
+2. Start Expo:
+   ```powershell
+   cd mobile
+   npm install
+   npx expo start
+   ```
+### 3. Website (`website/`)
+1. `website/.env` is pre-configured with `VITE_API_URL=http://localhost:5000/api/v1` (see `website/.env.example`).
+2. Start the React JS website:
+   ```powershell
+   cd website
+   npm.cmd install
+   npm.cmd run dev
+   ```
+3. Open `http://localhost:5173` in your browser. Logging in with your configured `ADMIN_EMAIL` and `ADMIN_PASSWORD` opens the Admin Workspace (with Sidebar Analytics, Bar & Line graphs, State-Wise Price Editor, Buyers, and Settings).

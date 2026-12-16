@@ -1,0 +1,109 @@
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
+).replace(/\/+$/, '');
+
+let inMemoryAccessToken: string | null = null;
+let inMemoryRefreshToken: string | null = null;
+
+export function setAuthTokens(accessToken: string | null, refreshToken: string | null) {
+  inMemoryAccessToken = accessToken;
+  inMemoryRefreshToken = refreshToken;
+}
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+
+  constructor(status: number, message: string, code = 'API_ERROR') {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function tryRefreshToken(): Promise<boolean> {
+  if (!inMemoryRefreshToken) return false;
+  try {
+    const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: inMemoryRefreshToken }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json?.data?.accessToken) return false;
+
+    inMemoryAccessToken = json.data.accessToken;
+    inMemoryRefreshToken = json.data.refreshToken;
+    localStorage.setItem(
+      'aquaprice:auth',
+      JSON.stringify({
+        user: json.data.user,
+        accessToken: json.data.accessToken,
+        refreshToken: json.data.refreshToken,
+      })
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function rawFetch<T>(path: string, init: RequestInit = {}, retryOn401 = true): Promise<T> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(init.headers as Record<string, string> | undefined),
+  };
+
+  if (inMemoryAccessToken) {
+    headers.Authorization = `Bearer ${inMemoryAccessToken}`;
+  }
+
+  const res = await fetch(`${API_BASE_URL}${path}`, {
+    ...init,
+    headers,
+  });
+
+  if (res.status === 401 && retryOn401 && inMemoryRefreshToken && !path.startsWith('/auth/')) {
+    const refreshed = await tryRefreshToken();
+    if (refreshed) {
+      return rawFetch<T>(path, init, false);
+    }
+  }
+
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json.success === false) {
+    const message = json?.error?.message || `Request failed (${res.status})`;
+    const code = json?.error?.code || 'API_ERROR';
+    throw new ApiError(res.status, message, code);
+  }
+
+  return json as T;
+}
+
+export const apiClient = {
+  get: <T>(path: string) => rawFetch<T>(path, { method: 'GET' }),
+  post: <T>(path: string, body?: unknown) =>
+    rawFetch<T>(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
+  put: <T>(path: string, body?: unknown) =>
+    rawFetch<T>(path, { method: 'PUT', body: body ? JSON.stringify(body) : undefined }),
+  patch: <T>(path: string, body?: unknown) =>
+    rawFetch<T>(path, { method: 'PATCH', body: body ? JSON.stringify(body) : undefined }),
+  delete: <T>(path: string) => rawFetch<T>(path, { method: 'DELETE' }),
+};
+
+export function readCache<T>(key: string): T | null {
+  try {
+    const raw = localStorage.getItem(`aquaprice:cache:${key}`);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeCache<T>(key: string, value: T): void {
+  try {
+    localStorage.setItem(`aquaprice:cache:${key}`, JSON.stringify(value));
+  } catch {
+    // Ignore cache write error
+  }
+}
