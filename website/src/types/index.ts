@@ -26,6 +26,7 @@ export interface PriceItem {
   _id: string;
   categoryId: string;
   count: number;
+  countLabel?: string;
   price: number;
   previousPrice: number;
   unit: string;
@@ -40,6 +41,7 @@ export interface TrendPoint {
 
 export interface TrendSeries {
   count: number;
+  countLabel?: string;
   points: TrendPoint[];
   min: number;
   max: number;
@@ -48,6 +50,7 @@ export interface TrendSeries {
 
 export interface CountBarPoint {
   count: number;
+  countLabel?: string;
   latestPrice: number;
   avgPrice: number;
   minPrice: number;

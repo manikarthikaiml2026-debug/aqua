@@ -3,6 +3,7 @@ import mongoose, { Schema, Document, Types } from 'mongoose';
 export interface IPriceHistory extends Document {
   categoryId: Types.ObjectId;
   count: number;
+  countLabel?: string;
   price: number;
   region: string;
   date: string; // YYYY-MM-DD
@@ -14,6 +15,7 @@ const priceHistorySchema = new Schema<IPriceHistory>(
   {
     categoryId: { type: Schema.Types.ObjectId, ref: 'Category', required: true },
     count: { type: Number, required: true, min: 1 },
+    countLabel: { type: String, trim: true },
     price: { type: Number, required: true, min: 0 },
     region: { type: String, default: 'all', trim: true },
     date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },

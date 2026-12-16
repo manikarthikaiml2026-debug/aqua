@@ -111,6 +111,7 @@ export async function getPriceAnalytics(params: {
     {
       $group: {
         _id: '$count',
+        countLabel: { $last: '$countLabel' },
         latestPrice: { $last: '$price' },
         latestDate: { $last: '$date' },
         avgPrice: { $avg: '$price' },
@@ -152,6 +153,7 @@ export async function getPriceAnalytics(params: {
 
   const countBars = barAgg.map((row) => ({
     count: Number(row._id),
+    countLabel: row.countLabel ? String(row.countLabel) : undefined,
     latestPrice: Math.round(row.latestPrice),
     avgPrice: Math.round(row.avgPrice),
     minPrice: Math.round(row.minPrice),
@@ -159,6 +161,11 @@ export async function getPriceAnalytics(params: {
     updateCount: Number(row.updateCount),
     latestDate: String(row.latestDate),
   }));
+
+  const labelByCount = new Map<number, string>();
+  for (const b of countBars) {
+    if (b.countLabel) labelByCount.set(b.count, b.countLabel);
+  }
 
   const targetCounts =
     params.counts && params.counts.length > 0 ? params.counts : [100, 90, 80];
@@ -210,6 +217,7 @@ export async function getPriceAnalytics(params: {
     const prices = pts.map((p) => p.price);
     return {
       count: cnt,
+      countLabel: labelByCount.get(cnt),
       points: pts,
       min: prices.length ? Math.min(...prices) : 0,
       max: prices.length ? Math.max(...prices) : 0,

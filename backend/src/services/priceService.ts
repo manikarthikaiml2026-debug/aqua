@@ -112,7 +112,7 @@ export async function bulkUpdatePrices(params: {
   categoryId: string;
   region?: string;
   unit?: string;
-  items: Array<{ count: number; price: number }>;
+  items: Array<{ count: number; countLabel?: string; price: number }>;
 }) {
   if (!Types.ObjectId.isValid(params.categoryId)) {
     throw new AppError(400, 'Invalid categoryId', 'INVALID_CATEGORY_ID');
@@ -138,11 +138,13 @@ export async function bulkUpdatePrices(params: {
 
   const entryOps = params.items.map((item) => {
     const prev = existingByCount.get(item.count) ?? item.price;
+    const label = item.countLabel?.trim() || (item.count === 30 ? '20-30' : String(item.count));
     return {
       updateOne: {
         filter: { categoryId: category._id, region, count: item.count },
         update: {
           $set: {
+            countLabel: label,
             price: item.price,
             previousPrice: prev !== item.price ? prev : existingByCount.get(item.count) ?? 0,
             unit,
@@ -154,19 +156,23 @@ export async function bulkUpdatePrices(params: {
     };
   });
 
-  const historyOps = params.items.map((item) => ({
-    updateOne: {
-      filter: { categoryId: category._id, region, count: item.count, date: todayStr },
-      update: {
-        $set: {
-          price: item.price,
-          updatedBy: new Types.ObjectId(params.adminId),
-          recordedAt: new Date(),
+  const historyOps = params.items.map((item) => {
+    const label = item.countLabel?.trim() || (item.count === 30 ? '20-30' : String(item.count));
+    return {
+      updateOne: {
+        filter: { categoryId: category._id, region, count: item.count, date: todayStr },
+        update: {
+          $set: {
+            countLabel: label,
+            price: item.price,
+            updatedBy: new Types.ObjectId(params.adminId),
+            recordedAt: new Date(),
+          },
         },
+        upsert: true,
       },
-      upsert: true,
-    },
-  }));
+    };
+  });
 
   await Promise.all([
     PriceEntry.bulkWrite(entryOps),

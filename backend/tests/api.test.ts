@@ -130,11 +130,15 @@ describe('AquaPrice Backend API, Middleware, Indexing & Pagination', () => {
         items: [
           { count: 40, price: 455 },
           { count: 50, price: 410 },
+          { count: 35, countLabel: '30-40', price: 470 },
+          { count: 30, countLabel: '20-30', price: 510 },
         ],
       });
     expect(updateRes.status).toBe(200);
     expect(updateRes.body.data.region).toBe('KA');
     expect(updateRes.body.data.items.find((i: { count: number }) => i.count === 40).price).toBe(455);
+    expect(updateRes.body.data.items.find((i: { count: number }) => i.count === 35).countLabel).toBe('30-40');
+    expect(updateRes.body.data.items.find((i: { count: number }) => i.count === 30).countLabel).toBe('20-30');
 
     const addBuyerRes = await request(app)
       .post('/api/v1/admin/buyers')
@@ -202,12 +206,14 @@ describe('AquaPrice Backend API, Middleware, Indexing & Pagination', () => {
 
     const todayStr = new Date().toISOString().slice(0, 10);
     const singleDateRes = await request(app).get(
-      `/api/v1/prices/analytics?range=date&date=${todayStr}&counts=40,50`
+      `/api/v1/prices/analytics?range=date&date=${todayStr}&counts=40,50,35,30`
     );
     expect(singleDateRes.status).toBe(200);
     expect(singleDateRes.body.data.meta.searchedDate).toBe(todayStr);
     expect(singleDateRes.body.data.meta.exactDateMatch).toBe(true);
     expect(singleDateRes.body.data.countBars.find((b: { count: number }) => b.count === 40).latestPrice).toBe(455);
     expect(singleDateRes.body.data.countBars.find((b: { count: number }) => b.count === 50).latestPrice).toBe(410);
+    expect(singleDateRes.body.data.countBars.find((b: { count: number }) => b.count === 35).countLabel).toBe('30-40');
+    expect(singleDateRes.body.data.lineSeries.find((s: { count: number }) => s.count === 35).countLabel).toBe('30-40');
   });
 });

@@ -10,6 +10,7 @@ interface BuyersModalProps {
   categoryId?: string;
   categoryLabel: string;
   selectedCount?: number;
+  selectedCountLabel?: string;
   defaultWhatsapp?: { number?: string; defaultMessage?: string } | null;
 }
 
@@ -20,6 +21,7 @@ export function BuyersModal({
   categoryId,
   categoryLabel,
   selectedCount,
+  selectedCountLabel,
   defaultWhatsapp,
 }: BuyersModalProps) {
   const { t } = useTranslation();
@@ -36,11 +38,13 @@ export function BuyersModal({
       .catch(() => {});
   };
 
-  const displayCount = selectedCount
-    ? selectedCount === 30
-      ? '20-30'
-      : String(selectedCount)
-    : undefined;
+  const displayCount =
+    selectedCountLabel ||
+    (selectedCount !== undefined
+      ? selectedCount === 30
+        ? '20-30'
+        : String(selectedCount)
+      : undefined);
 
   const buildWhatsappUrl = (numberRaw: string) => {
     const digits = numberRaw.replace(/\D/g, '');

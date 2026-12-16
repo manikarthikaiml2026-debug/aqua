@@ -144,7 +144,8 @@ const bulkPriceSchema = z.object({
   items: z
     .array(
       z.object({
-        count: z.number().int().min(1).max(1000),
+        count: z.number().min(1).max(1000),
+        countLabel: z.string().trim().min(1).max(32).optional(),
         price: z.number().min(0).max(100000),
       })
     )

@@ -3,6 +3,7 @@ import mongoose, { Schema, Document, Types } from 'mongoose';
 export interface IPriceEntry extends Document {
   categoryId: Types.ObjectId;
   count: number;
+  countLabel?: string;
   price: number;
   previousPrice: number;
   unit: string;
@@ -16,6 +17,7 @@ const priceEntrySchema = new Schema<IPriceEntry>(
   {
     categoryId: { type: Schema.Types.ObjectId, ref: 'Category', required: true },
     count: { type: Number, required: true, min: 1 },
+    countLabel: { type: String, trim: true },
     price: { type: Number, required: true, min: 0 },
     previousPrice: { type: Number, default: 0, min: 0 },
     unit: { type: String, default: 'INR/kg', trim: true },

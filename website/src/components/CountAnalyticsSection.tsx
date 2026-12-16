@@ -21,8 +21,10 @@ function formatDisplayDate(iso: string): string {
   return iso;
 }
 
-function formatCount(count: number): string {
-  return count === 30 ? '20-30' : String(count);
+function formatDefaultCount(count: number): string {
+  if (count === 30) return '20-30';
+  if (count === 35) return '30-40';
+  return String(count);
 }
 
 function getTrendColor(current: number, previous?: number): string {
@@ -67,6 +69,16 @@ export function CountAnalyticsSection({
 
   const countBars = analytics?.countBars ?? [];
   const series = analytics?.lineSeries ?? [];
+  const labelMap = new Map<number, string>();
+  for (const b of countBars) {
+    if (b.countLabel) labelMap.set(b.count, b.countLabel);
+  }
+  for (const s of series) {
+    if (s.countLabel && !labelMap.has(s.count)) labelMap.set(s.count, s.countLabel);
+  }
+  const formatCount = (count: number): string =>
+    labelMap.get(count) ?? formatDefaultCount(count);
+
   const availableCounts =
     countBars.length > 0
       ? [...countBars.map((b) => b.count)].sort((a, b) => b - a)
@@ -76,7 +88,7 @@ export function CountAnalyticsSection({
     series.find((s) => s.count === barFocusCount && s.points.length > 0) ||
     series.find((s) => s.points.length > 0);
   const dateBars = [...(activeBarSeries?.points ?? [])].reverse();
-  const activeBarCount = activeBarSeries?.count ?? barFocusCount;
+  const activeBarCount = activeBarSeries?.count ?? availableCounts[0] ?? barFocusCount;
 
   const windowLabel = analytics?.meta
     ? `${formatDisplayDate(analytics.meta.startDate)} → ${formatDisplayDate(analytics.meta.endDate)}`

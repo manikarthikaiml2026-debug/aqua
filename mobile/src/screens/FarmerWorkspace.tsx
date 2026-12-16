@@ -216,7 +216,7 @@ export function FarmerWorkspace({
                   onPress={() => onOpenSellModal(item.count)}
                 >
                   <Text style={[styles.tdCount, { flex: 1.2 }]} numberOfLines={1}>
-                    {item.count === 30 ? '20-30' : item.count} Count
+                    {item.countLabel || (item.count === 30 ? '20-30' : item.count)} Count
                   </Text>
                   <Text style={[styles.tdPrice, { flex: 1, textAlign: 'right', color: trendColor }]}>
                     ₹{item.price}

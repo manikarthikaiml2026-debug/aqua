@@ -39,9 +39,31 @@ interface AuditLogItem {
 interface PriceHistoryRow {
   _id: string;
   count: number;
+  countLabel?: string;
   price: number;
   region: string;
   date: string;
+}
+
+function parseCountInput(raw: string): { count: number; countLabel: string } | null {
+  const cleaned = raw.trim().replace(/\s+/g, '');
+  if (!cleaned) return null;
+  if (cleaned === '20-30') return { count: 30, countLabel: '20-30' };
+  const rangeMatch = /^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/.exec(cleaned);
+  if (rangeMatch) {
+    const a = Number(rangeMatch[1]);
+    const b = Number(rangeMatch[2]);
+    if (!Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0 || a >= b) {
+      return null;
+    }
+    const mid = Number(((a + b) / 2).toFixed(2));
+    return { count: mid, countLabel: `${rangeMatch[1]}-${rangeMatch[2]}` };
+  }
+  const num = Number(cleaned);
+  if (Number.isFinite(num) && num > 0 && num <= 1000) {
+    return { count: num, countLabel: num === 30 ? '20-30' : String(num) };
+  }
+  return null;
 }
 
 export function AdminWorkspace({
@@ -196,7 +218,7 @@ export function AdminWorkspace({
           [...res.data.items]
             .sort((a, b) => b.count - a.count)
             .map((item) => ({
-              count: item.count === 30 ? '20-30' : String(item.count),
+              count: item.countLabel || (item.count === 30 ? '20-30' : String(item.count)),
               price: String(item.price),
             }))
         );
@@ -263,12 +285,20 @@ export function AdminWorkspace({
 
   const handleSavePrices = async () => {
     if (!selectedPriceCatId) return;
-    const parsed = priceDrafts
-      .map((row) => ({
-        count: row.count.trim() === '20-30' ? 30 : Number(row.count),
-        price: Number(row.price),
-      }))
-      .filter((r) => Number.isFinite(r.count) && r.count > 0 && Number.isFinite(r.price) && r.price >= 0);
+    const parsed: Array<{ count: number; countLabel: string; price: number }> = [];
+    for (let i = 0; i < priceDrafts.length; i += 1) {
+      const row = priceDrafts[i];
+      if (!row.count.trim() && !row.price.trim()) continue;
+      const parsedCount = parseCountInput(row.count);
+      const priceVal = Number(row.price);
+      if (!parsedCount || !Number.isFinite(priceVal) || priceVal < 0 || row.price.trim() === '') {
+        window.alert(
+          `Invalid entry on row ${i + 1} ("${row.count || '?'}"). Use numbers (e.g. 40) or ranges (e.g. 20-30, 30-40) with a valid price.`
+        );
+        return;
+      }
+      parsed.push({ ...parsedCount, price: priceVal });
+    }
 
     if (parsed.length === 0) {
       window.alert('Enter at least one valid count and price.');
@@ -282,8 +312,16 @@ export function AdminWorkspace({
         region: 'KA',
         items: parsed,
       });
+      const mergedCounts = Array.from(
+        new Set([...selectedCounts, ...parsed.map((p) => p.count)])
+      ).sort((a, b) => b - a);
+      setSelectedCounts(mergedCounts);
       analyticsCache.current.clear();
-      await onRefreshPublicData();
+      await Promise.all([
+        loadPricesForEditor(selectedPriceCatId),
+        loadAnalytics(1, 1, { counts: mergedCounts }),
+        onRefreshPublicData(),
+      ]);
       window.alert('Prices updated & 10-day history recorded.');
     } catch (err) {
       window.alert(err instanceof ApiError ? err.message : 'Failed to save prices');
@@ -433,7 +471,8 @@ export function AdminWorkspace({
                   }}
                 >
                   <span style={{ fontWeight: 600 }}>
-                    {row.date.split('-').reverse().join('/')} · {row.count === 30 ? '20-30' : row.count}c
+                    {row.date.split('-').reverse().join('/')} ·{' '}
+                    {row.countLabel || (row.count === 30 ? '20-30' : row.count)}c
                   </span>
                   <span
                     style={{
