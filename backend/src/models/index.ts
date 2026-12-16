@@ -6,4 +6,3 @@ export { Buyer, IBuyer } from './Buyer';
 export { SellEvent, ISellEvent, SellActionType } from './SellEvent';
 export { AuditLog, IAuditLog, AuditEntityType } from './AuditLog';
 export { AppSetting, IAppSetting, SettingKey } from './AppSetting';
-export { PasswordReset, IPasswordReset } from './PasswordReset';

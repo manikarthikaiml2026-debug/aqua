@@ -187,9 +187,7 @@ export function DrawerMenu({
           >
             <UserCircle size={20} />
             <span>
-              {user
-                ? `${user.name} (${user.role === 'admin' ? t('adminDashboard') : 'Farmer'})`
-                : t('signIn')}
+              {user ? `${user.name} (${t('adminDashboard')})` : t('signIn')}
             </span>
           </button>
         </div>

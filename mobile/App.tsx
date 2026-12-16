@@ -371,7 +371,6 @@ export default function App() {
           visible={authModalOpen}
           onClose={() => setAuthModalOpen(false)}
           user={user}
-          language={language}
           onAuthSuccess={handleAuthSuccess}
           onLogout={handleLogout}
         />

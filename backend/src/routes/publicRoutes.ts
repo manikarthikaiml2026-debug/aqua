@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import { Types } from 'mongoose';
 import { z } from 'zod';
-import { attachOptionalUser } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import { AppSetting, Buyer, Category, SellEvent } from '../models';
 import * as analyticsService from '../services/analyticsService';
@@ -9,9 +8,6 @@ import * as priceService from '../services/priceService';
 import { AppError } from '../utils/errors';
 
 const router = Router();
-
-// Attach optional user context to all farmer browse routes
-router.use(attachOptionalUser);
 
 router.get('/categories', async (_req, res, next) => {
   try {
@@ -165,7 +161,7 @@ router.post('/events/sell', validate(sellEventSchema), async (req, res, next) =>
     }
 
     const created = await SellEvent.create({
-      farmerId: req.user?.sub ? new Types.ObjectId(req.user.sub) : null,
+      farmerId: null,
       categoryId: categoryId ? new Types.ObjectId(categoryId) : null,
       buyerId: buyerId ? new Types.ObjectId(buyerId) : null,
       actionType,

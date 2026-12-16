@@ -15,8 +15,6 @@ const envSchema = z.object({
   ADMIN_EMAIL: z.string().email().default('admin@aquaprice.local'),
   ADMIN_PASSWORD: z.string().min(8).default('ChangeMeStrongAdmin123!'),
   ADMIN_NAME: z.string().default('Aqua Admin'),
-  RESEND_API_KEY: z.string().default(''),
-  RESEND_FROM_EMAIL: z.string().default('AquaPrice <onboarding@resend.dev>'),
 });
 
 const cleanEnv: Record<string, string | undefined> = {};

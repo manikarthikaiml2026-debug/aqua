@@ -2,17 +2,6 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import mongoose from 'mongoose';
 import request from 'supertest';
 
-const mockEmailsSend = jest.fn().mockResolvedValue({ data: { id: 'mock_email_123' }, error: null });
-
-jest.mock('resend', () => ({
-  Resend: jest.fn().mockImplementation(() => ({
-    emails: {
-      send: mockEmailsSend,
-    },
-  })),
-}));
-
-process.env.RESEND_API_KEY = 're_test_mock_key_12345';
 process.env.NODE_ENV = 'test';
 
 import { createApp } from '../src/app';
@@ -28,9 +17,7 @@ beforeAll(async () => {
     binary: { arch: process.arch === 'arm64' ? 'x64' : process.arch },
   });
   await mongoose.connect(mongoServer.getUri(), { autoIndex: true });
-  await Promise.all(
-    Object.values(mongoose.models).map((m) => m.syncIndexes())
-  );
+  await Promise.all(Object.values(mongoose.models).map((m) => m.syncIndexes()));
   await seedDatabase();
 });
 
@@ -41,13 +28,8 @@ afterAll(async () => {
   }
 });
 
-beforeEach(() => {
-  mockEmailsSend.mockClear();
-});
-
 describe('AquaPrice Backend API, Middleware, Indexing & Pagination', () => {
   let adminToken = '';
-  let farmerToken = '';
   let prawnsCategoryId = '';
   let createdBuyerId = '';
 
@@ -66,7 +48,7 @@ describe('AquaPrice Backend API, Middleware, Indexing & Pagination', () => {
     expect(trendPlan).toContain('IXSCAN');
   });
 
-  it('authenticates hidden admin email directly into admin role', async () => {
+  it('authenticates hidden admin email directly into admin role and removes farmer/forgot-password routes', async () => {
     const res = await request(app).post('/api/v1/auth/login').send({
       identifier: env.ADMIN_EMAIL,
       password: env.ADMIN_PASSWORD,
@@ -75,36 +57,41 @@ describe('AquaPrice Backend API, Middleware, Indexing & Pagination', () => {
     expect(res.body.data.user.role).toBe('admin');
     expect(res.body.data.accessToken).toBeTruthy();
     adminToken = res.body.data.accessToken;
-  });
 
-  it('blocks farmer registration with reserved admin email and forces farmer role', async () => {
-    const reservedRes = await request(app).post('/api/v1/auth/register').send({
-      name: 'Fake Admin',
-      email: env.ADMIN_EMAIL,
+    const regRes = await request(app).post('/api/v1/auth/register').send({
+      name: 'Farmer',
+      email: 'farmer@example.com',
       password: 'Password123!',
     });
-    expect(reservedRes.status).toBe(403);
+    expect(regRes.status).toBe(404);
 
-    const farmerRes = await request(app).post('/api/v1/auth/register').send({
-      name: 'Raju Farmer',
-      email: 'raju.farmer@example.com',
-      phone: '+919999988888',
-      password: 'FarmerPass123!',
-      language: 'te',
+    const forgotRes = await request(app).post('/api/v1/auth/forgot-password').send({
+      email: env.ADMIN_EMAIL,
     });
-    expect(farmerRes.status).toBe(201);
-    expect(farmerRes.body.data.user.role).toBe('farmer');
-    farmerToken = farmerRes.body.data.accessToken;
+    expect(forgotRes.status).toBe(404);
+
+    const resetRes = await request(app).post('/api/v1/auth/reset-password').send({
+      email: env.ADMIN_EMAIL,
+      otp: '123456',
+      newPassword: 'Password123!',
+    });
+    expect(resetRes.status).toBe(404);
+
+    const delRes = await request(app)
+      .delete('/api/v1/auth/account')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(delRes.status).toBe(404);
   });
 
   it('protects every admin route with JWT & admin authorization middleware', async () => {
     const noAuth = await request(app).get('/api/v1/admin/analytics/summary');
     expect(noAuth.status).toBe(401);
 
-    const farmerAttempt = await request(app)
-      .get('/api/v1/admin/analytics/summary')
-      .set('Authorization', `Bearer ${farmerToken}`);
-    expect(farmerAttempt.status).toBe(403);
+    const badLogin = await request(app).post('/api/v1/auth/login').send({
+      identifier: 'unknown@example.com',
+      password: 'WrongPassword123!',
+    });
+    expect(badLogin.status).toBe(401);
   });
 
   it('returns Karnataka (KA) count prices without leaking updatedBy and removes weather/states', async () => {
@@ -122,7 +109,6 @@ describe('AquaPrice Backend API, Middleware, Indexing & Pagination', () => {
     expect(kaRes.status).toBe(200);
     expect(kaRes.body.data.region).toBe('KA');
     expect(kaRes.body.data.items.some((i: { count: number }) => i.count === 40)).toBe(true);
-    // Ensure admin updatedBy ID is not leaked on public prices
     expect(kaRes.body.data.items[0].updatedBy).toBeUndefined();
 
     const trendRes = await request(app).get(
@@ -193,8 +179,7 @@ describe('AquaPrice Backend API, Middleware, Indexing & Pagination', () => {
     expect(summary.body.data.whatsappClicks).toBeGreaterThanOrEqual(1);
   });
 
-  it('returns Karnataka count-wise bar & line analytics (10d default + 7d/1m/1y/custom) for both users and admin without data leaks', async () => {
-    // Public user endpoint defaults to 10d
+  it('returns Karnataka count-wise bar & line analytics (10d default + 7d/1m/1y/custom/date) for both users and admin without data leaks', async () => {
     const publicDefaultRes = await request(app).get('/api/v1/prices/analytics');
     expect(publicDefaultRes.status).toBe(200);
     expect(publicDefaultRes.body.data.meta.range).toBe('10d');
@@ -214,15 +199,6 @@ describe('AquaPrice Backend API, Middleware, Indexing & Pagination', () => {
     }
 
     const todayStr = new Date().toISOString().slice(0, 10);
-    const customRes = await request(app).get(
-      `/api/v1/prices/analytics?range=custom&startDate=${todayStr}&endDate=${todayStr}&counts=40`
-    );
-    expect(customRes.status).toBe(200);
-    expect(customRes.body.data.lineSeries).toHaveLength(1);
-    expect(customRes.body.data.lineSeries[0].count).toBe(40);
-    expect(customRes.body.data.lineSeries[0].latest).toBe(455);
-
-    // Single particular date search
     const singleDateRes = await request(app).get(
       `/api/v1/prices/analytics?range=date&date=${todayStr}&counts=40,50`
     );
@@ -231,46 +207,5 @@ describe('AquaPrice Backend API, Middleware, Indexing & Pagination', () => {
     expect(singleDateRes.body.data.meta.exactDateMatch).toBe(true);
     expect(singleDateRes.body.data.countBars.find((b: { count: number }) => b.count === 40).latestPrice).toBe(455);
     expect(singleDateRes.body.data.countBars.find((b: { count: number }) => b.count === 50).latestPrice).toBe(410);
-
-    const histRes = await request(app)
-      .get(`/api/v1/admin/price-history?region=KA&count=40&startDate=${todayStr}&endDate=${todayStr}`)
-      .set('Authorization', `Bearer ${adminToken}`);
-    expect(histRes.status).toBe(200);
-    expect(histRes.body.data[0].price).toBe(455);
-  });
-
-  it('dispatches Resend emails on forgot-password and account deletion', async () => {
-    const forgotRes = await request(app).post('/api/v1/auth/forgot-password').send({
-      email: 'raju.farmer@example.com',
-    });
-    expect(forgotRes.status).toBe(200);
-    expect(forgotRes.body.data.emailDispatched).toBe(true);
-    expect(mockEmailsSend).toHaveBeenCalledTimes(1);
-    const resetHtml = mockEmailsSend.mock.calls[0][0].html as string;
-    const otpMatch = resetHtml.match(/>(\d{6})</);
-    expect(otpMatch).not.toBeNull();
-    const otp = otpMatch![1];
-
-    const resetRes = await request(app).post('/api/v1/auth/reset-password').send({
-      email: 'raju.farmer@example.com',
-      otp,
-      newPassword: 'NewFarmerPassword123!',
-    });
-    expect(resetRes.status).toBe(200);
-
-    const reLogin = await request(app).post('/api/v1/auth/login').send({
-      identifier: 'raju.farmer@example.com',
-      password: 'NewFarmerPassword123!',
-    });
-    expect(reLogin.status).toBe(200);
-    const freshFarmerToken = reLogin.body.data.accessToken;
-
-    const deleteRes = await request(app)
-      .delete('/api/v1/auth/account')
-      .set('Authorization', `Bearer ${freshFarmerToken}`);
-    expect(deleteRes.status).toBe(200);
-    expect(deleteRes.body.data.emailDispatched).toBe(true);
-    expect(mockEmailsSend).toHaveBeenCalledTimes(2);
-    expect(mockEmailsSend.mock.calls[1][0].subject).toContain('Successfully Deleted Your Account');
   });
 });

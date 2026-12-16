@@ -138,7 +138,7 @@ export function DrawerMenu({
             >
               <Ionicons name="person-circle-outline" size={22} color={COLORS.primary} />
               <Text style={styles.accountLabel}>
-                {user ? `${user.name} (${user.role === 'admin' ? t('adminDashboard') : 'Farmer'})` : t('signIn')}
+                {user ? `${user.name} (${t('adminDashboard')})` : t('signIn')}
               </Text>
             </TouchableOpacity>
           </View>
