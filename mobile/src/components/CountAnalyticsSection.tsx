@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
-import { COLORS } from '../theme';
+import { COLORS, CURRENCY_FONT, formatINR } from '../theme';
 import { AnalyticsRange, PriceAnalyticsPayload } from '../types';
 
 const UP_COLOR = '#15803D';
@@ -313,8 +313,15 @@ export function CountAnalyticsSection({
                     borderRadius: 10,
                   }}
                 >
-                  <Text style={{ fontSize: 13.5, fontWeight: '800', color: COLORS.primaryDark }}>
-                    {formatCount(b.count)}c: ₹{b.latestPrice}
+                  <Text
+                    style={{
+                      fontSize: 13.5,
+                      fontWeight: '700',
+                      fontFamily: CURRENCY_FONT,
+                      color: COLORS.primaryDark,
+                    }}
+                  >
+                    {formatCount(b.count)}c: {formatINR(b.latestPrice)}
                   </Text>
                 </View>
               ))}
@@ -333,7 +340,8 @@ export function CountAnalyticsSection({
             <Text
               style={{
                 fontSize: 14,
-                fontWeight: '800',
+                fontWeight: '700',
+                fontFamily: CURRENCY_FONT,
                 color: selectedBarColor,
                 backgroundColor: COLORS.primaryLight,
                 paddingHorizontal: 8,
@@ -341,7 +349,7 @@ export function CountAnalyticsSection({
                 borderRadius: 8,
               }}
             >
-              {formatDisplayDate(selectedBarPoint.date)}: ₹{selectedBarPoint.price}
+              {formatDisplayDate(selectedBarPoint.date)}: {formatINR(selectedBarPoint.price)}
             </Text>
           ) : null}
         </View>
@@ -378,8 +386,8 @@ export function CountAnalyticsSection({
               return (
                 <React.Fragment key={frac}>
                   <Line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#CBE7F5" />
-                  <SvgText x={4} y={y + 4} fontSize="9" fill="#476682">
-                    ₹{labelVal}
+                  <SvgText x={2} y={y + 4} fontSize="8.5" fontFamily={CURRENCY_FONT} fill="#476682">
+                    {formatINR(labelVal)}
                   </SvgText>
                 </React.Fragment>
               );
@@ -420,12 +428,13 @@ export function CountAnalyticsSection({
                     <SvgText
                       x={x + barW / 2}
                       y={Math.max(15, y - 6)}
-                      fontSize={dateBars.length <= 8 ? '10' : '8.5'}
-                      fontWeight="bold"
+                      fontSize={dateBars.length <= 8 ? '9.5' : '8'}
+                      fontWeight="700"
+                      fontFamily={CURRENCY_FONT}
                       fill={barColor}
                       textAnchor="middle"
                     >
-                      ₹{pt.price}
+                      {formatINR(pt.price)}
                     </SvgText>
                   )}
                   {showTick && (
@@ -447,7 +456,7 @@ export function CountAnalyticsSection({
             {selectedBarPoint && selectedBarIdx >= 0 && selectedBarDate ? (
               (() => {
                 const centerX = padLeft + selectedBarIdx * slotW + slotW / 2;
-                const tipW = 100;
+                const tipW = 108;
                 const tipH = 22;
                 const tipX = Math.max(padLeft, Math.min(width - padRight - tipW, centerX - tipW / 2));
                 const tipY = 3;
@@ -466,12 +475,13 @@ export function CountAnalyticsSection({
                     <SvgText
                       x={tipX + tipW / 2}
                       y={tipY + 14.5}
-                      fontSize="10.5"
-                      fontWeight="bold"
+                      fontSize="10"
+                      fontWeight="700"
+                      fontFamily={CURRENCY_FONT}
                       fill="#082744"
                       textAnchor="middle"
                     >
-                      {formatDisplayDate(selectedBarPoint.date)} · ₹{selectedBarPoint.price}
+                      {formatDisplayDate(selectedBarPoint.date)} · {formatINR(selectedBarPoint.price)}
                     </SvgText>
                   </>
                 );
@@ -491,7 +501,8 @@ export function CountAnalyticsSection({
             <Text
               style={{
                 fontSize: 12.5,
-                fontWeight: '800',
+                fontWeight: '700',
+                fontFamily: CURRENCY_FONT,
                 color: COLORS.primaryDark,
                 backgroundColor: COLORS.primaryLight,
                 paddingHorizontal: 8,
@@ -501,7 +512,7 @@ export function CountAnalyticsSection({
               }}
             >
               {formatDisplayDate(selectedLineDate)}:{' '}
-              {activeLineEntries.map((e) => `${formatCount(e.count)}c ₹${e.price}`).join(' · ')}
+              {activeLineEntries.map((e) => `${formatCount(e.count)}c ${formatINR(e.price)}`).join(' · ')}
             </Text>
           ) : null}
         </View>
@@ -534,8 +545,8 @@ export function CountAnalyticsSection({
                 return (
                   <React.Fragment key={frac}>
                     <Line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#CBE7F5" />
-                    <SvgText x={4} y={y + 4} fontSize="9" fill="#476682">
-                      ₹{labelVal}
+                    <SvgText x={2} y={y + 4} fontSize="8.5" fontFamily={CURRENCY_FONT} fill="#476682">
+                      {formatINR(labelVal)}
                     </SvgText>
                   </React.Fragment>
                 );
@@ -679,7 +690,7 @@ export function CountAnalyticsSection({
               {activeLineIdx >= 0 && activeLineEntries.length > 0 && selectedLineDate && (
                 (() => {
                   const pointX = getX(activeLineIdx, sampleDates.length);
-                  const tipW = 116;
+                  const tipW = 124;
                   const tipH = 22 + activeLineEntries.length * 16;
                   const tipX =
                     pointX + 8 + tipW <= width - 4
@@ -712,11 +723,12 @@ export function CountAnalyticsSection({
                           key={entry.count}
                           x={tipX + 8}
                           y={tipY + 29 + i * 15}
-                          fontSize="11.5"
-                          fontWeight="bold"
+                          fontSize="11"
+                          fontWeight="700"
+                          fontFamily={CURRENCY_FONT}
                           fill={entry.color}
                         >
-                          {formatCount(entry.count)}c: ₹{entry.price}
+                          {formatCount(entry.count)}c: {formatINR(entry.price)}
                         </SvgText>
                       ))}
                     </>
@@ -737,10 +749,12 @@ export function CountAnalyticsSection({
                         { backgroundColor: LINE_COLORS[idx % LINE_COLORS.length] },
                       ]}
                     />
-                    <Text style={styles.legendText}>
+                    <Text style={[styles.legendText, { fontFamily: CURRENCY_FONT }]}>
                       {formatCount(s.count)}c:{' '}
-                      <Text style={{ color, fontWeight: '800', fontSize: 14 }}>₹{s.latest}</Text>{' '}
-                      (₹{s.min}–₹{s.max})
+                      <Text style={{ color, fontWeight: '700', fontSize: 14, fontFamily: CURRENCY_FONT }}>
+                        {formatINR(s.latest)}
+                      </Text>{' '}
+                      ({formatINR(s.min)}–{formatINR(s.max)})
                     </Text>
                   </View>
                 );

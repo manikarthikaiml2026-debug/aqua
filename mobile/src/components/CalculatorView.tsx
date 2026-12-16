@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { COLORS } from '../theme';
+import { COLORS, CURRENCY_FONT, formatINR } from '../theme';
 
 export function CalculatorView() {
   const { t } = useTranslation();
@@ -66,7 +66,7 @@ export function CalculatorView() {
       <View style={styles.resultsBox}>
         <View style={styles.resultRow}>
           <Text style={styles.resultLabel}>{t('estimatedValue')}</Text>
-          <Text style={styles.resultValue}>₹{estimatedValue.toLocaleString('en-IN')}</Text>
+          <Text style={styles.resultValue}>{formatINR(estimatedValue.toLocaleString('en-IN'))}</Text>
         </View>
         <View style={styles.resultRow}>
           <Text style={styles.resultLabel}>{t('avgBodyWeight')}</Text>
@@ -134,6 +134,7 @@ const styles = StyleSheet.create({
   resultValue: {
     fontSize: 16,
     color: COLORS.primaryDark,
-    fontWeight: '800',
+    fontWeight: '700',
+    fontFamily: CURRENCY_FONT,
   },
 });

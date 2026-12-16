@@ -1,3 +1,11 @@
+import { Platform } from 'react-native';
+
+export const CURRENCY_FONT = Platform.OS === 'android' ? 'sans-serif' : undefined;
+
+export function formatINR(amount: number | string): string {
+  return `\u20B9 ${amount}`;
+}
+
 export const COLORS = {
   primary: '#0D3B66',
   primaryDark: '#082744',

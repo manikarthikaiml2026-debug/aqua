@@ -13,7 +13,7 @@ import {
 import { apiClient, ApiError } from '../api/client';
 import { CountAnalyticsSection } from '../components/CountAnalyticsSection';
 import { AdminSection } from '../components/DrawerMenu';
-import { COLORS } from '../theme';
+import { COLORS, CURRENCY_FONT, formatINR } from '../theme';
 import {
   AnalyticsRange,
   BuyerItem,
@@ -478,7 +478,7 @@ export function AdminWorkspace({
                       {row.date.split('-').reverse().join('/')} ·{' '}
                       {row.countLabel || (row.count === 30 ? '20-30' : row.count)}c
                     </Text>
-                    <Text style={styles.badge}>₹{row.price}</Text>
+                    <Text style={styles.badge}>{formatINR(row.price)}</Text>
                   </View>
                 ))
               )}
@@ -873,6 +873,7 @@ const styles = StyleSheet.create({
   badge: {
     fontSize: 11,
     fontWeight: '700',
+    fontFamily: CURRENCY_FONT,
     color: COLORS.primaryDark,
     backgroundColor: COLORS.primaryLight,
     paddingHorizontal: 8,

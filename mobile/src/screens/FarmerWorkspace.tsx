@@ -18,7 +18,7 @@ import { apiClient } from '../api/client';
 import { CalculatorView } from '../components/CalculatorView';
 import { CountAnalyticsSection } from '../components/CountAnalyticsSection';
 import { getLocalizedText } from '../i18n';
-import { COLORS } from '../theme';
+import { COLORS, CURRENCY_FONT, formatINR } from '../theme';
 import {
   AnalyticsRange,
   BuyerItem,
@@ -219,7 +219,7 @@ export function FarmerWorkspace({
                     {item.countLabel || (item.count === 30 ? '20-30' : item.count)} Count
                   </Text>
                   <Text style={[styles.tdPrice, { flex: 1, textAlign: 'right', color: trendColor }]}>
-                    ₹{item.price}
+                    {formatINR(item.price)}
                   </Text>
                   <Text
                     style={[
@@ -237,10 +237,10 @@ export function FarmerWorkspace({
                     ]}
                   >
                     {delta > 0
-                      ? `▲ +₹${delta}`
+                      ? `▲ +${formatINR(delta)}`
                       : delta < 0
-                        ? `▼ -₹${Math.abs(delta)}`
-                        : '— ₹0'}
+                        ? `▼ -${formatINR(Math.abs(delta))}`
+                        : `— ${formatINR(0)}`}
                   </Text>
                 </TouchableOpacity>
               );
@@ -337,8 +337,8 @@ const styles = StyleSheet.create({
     borderBottomColor: COLORS.surface,
   },
   tdCount: { fontSize: 14, fontWeight: '700', color: COLORS.text },
-  tdPrice: { fontSize: 18, fontWeight: '800', color: COLORS.primaryDark },
-  tdDelta: { fontSize: 12.5, fontWeight: '700' },
+  tdPrice: { fontSize: 18, fontWeight: '700', color: COLORS.primaryDark, fontFamily: CURRENCY_FONT },
+  tdDelta: { fontSize: 12.5, fontWeight: '700', fontFamily: CURRENCY_FONT },
   ctaRow: { flexDirection: 'row', gap: 10 },
   sellBtn: {
     flex: 1,
