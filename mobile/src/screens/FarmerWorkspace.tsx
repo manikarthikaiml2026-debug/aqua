@@ -179,7 +179,7 @@ export function FarmerWorkspace({
                 <Text style={styles.rateCardTitle}>
                   {!activeCategory || activeCategory.slug === 'prawns-buyers'
                     ? t('prawnsPriceLive')
-                    : `${categoryTitle} · ${t('karnatakaLabel')}`}
+                    : categoryTitle}
                 </Text>
                 <Text style={styles.rateCardDate}>
                   {t('updatedAt')}:{' '}

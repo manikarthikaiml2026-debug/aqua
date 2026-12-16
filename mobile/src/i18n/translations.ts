@@ -10,7 +10,6 @@ export const resources = {
   en: {
     translation: {
       appName: 'MK Aqua',
-      karnatakaLabel: 'Karnataka (KA)',
       liveRates: 'MK Aqua Live Price',
       prawnsPriceLive: 'Prawns Price Live',
       priceAnalytics: 'Price Analytics',
@@ -64,7 +63,6 @@ export const resources = {
   te: {
     translation: {
       appName: 'ఎంకే ఆక్వా',
-      karnatakaLabel: 'కర్ణాటక (KA)',
       liveRates: 'నేటి కౌంట్ ధరలు',
       prawnsPriceLive: 'రొయ్యల లైవ్ ధరలు',
       priceAnalytics: 'ధరల విశ్లేషణ',
@@ -118,7 +116,6 @@ export const resources = {
   kn: {
     translation: {
       appName: 'ಎಂಕೆ ಆಕ್ವಾ',
-      karnatakaLabel: 'ಕರ್ನಾಟಕ (KA)',
       liveRates: 'ಇಂದಿನ ಕೌಂಟ್ ದರಗಳು',
       prawnsPriceLive: 'ಸೀಗಡಿ ಲೈವ್ ದರಗಳು',
       priceAnalytics: 'ದರ ವಿಶ್ಲೇಷಣೆ',

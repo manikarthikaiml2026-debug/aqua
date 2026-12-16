@@ -31,9 +31,7 @@ export function TopBar({
           </button>
 
           <div className="brand-box">
-            <h1 className="brand-title">
-              {t('appName')} · {t('karnatakaLabel')}
-            </h1>
+            <h1 className="brand-title">{t('appName')}</h1>
             <p className="brand-subtitle">{title}</p>
           </div>
 

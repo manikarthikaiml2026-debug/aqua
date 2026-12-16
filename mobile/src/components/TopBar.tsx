@@ -38,7 +38,7 @@ export function TopBar({
 
         <View style={styles.titleBox}>
           <Text style={styles.brand} numberOfLines={1}>
-            {t('appName')} · {t('karnatakaLabel')}
+            {t('appName')}
           </Text>
           <Text style={styles.subtitle} numberOfLines={1}>
             {title}

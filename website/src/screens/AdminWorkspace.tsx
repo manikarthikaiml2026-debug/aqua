@@ -100,7 +100,7 @@ export function AdminWorkspace({
 
   const [waForm, setWaForm] = useState({
     number: '',
-    defaultMessage: 'I am interested in selling my prawns/fish harvest in Karnataka.',
+    defaultMessage: 'I am interested in selling my prawns/fish harvest.',
   });
 
   useEffect(() => {
@@ -278,7 +278,7 @@ export function AdminWorkspace({
       });
       analyticsCache.current.clear();
       await onRefreshPublicData();
-      window.alert('Karnataka (KA) prices updated & 10-day history recorded.');
+      window.alert('Prices updated & 10-day history recorded.');
     } catch (err) {
       window.alert(err instanceof ApiError ? err.message : 'Failed to save prices');
     } finally {
@@ -409,7 +409,7 @@ export function AdminWorkspace({
           />
 
           <div className="card stack">
-            <h3 style={{ margin: 0, fontSize: 16 }}>Price Updates Log (Karnataka · Paged)</h3>
+            <h3 style={{ margin: 0, fontSize: 16 }}>Price Updates Log (Paged)</h3>
             {historyRows.length === 0 ? (
               <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
                 No updates recorded for this range.
@@ -525,7 +525,7 @@ export function AdminWorkspace({
 
       {tab === 'prices' && (
         <div className="card stack">
-          <h3 style={{ margin: 0, fontSize: 16 }}>Update Karnataka Count Prices (KA · INR/kg)</h3>
+          <h3 style={{ margin: 0, fontSize: 16 }}>Update Count Prices (INR/kg)</h3>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             {priceCategories.map((c) => (
@@ -630,7 +630,7 @@ export function AdminWorkspace({
             />
             <input
               className="input"
-              placeholder="Buyer Address (Karnataka)"
+              placeholder="Buyer Address"
               value={buyerForm.address}
               onChange={(e) => setBuyerForm((p) => ({ ...p, address: e.target.value }))}
             />

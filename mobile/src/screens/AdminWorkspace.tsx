@@ -111,7 +111,7 @@ export function AdminWorkspace({
 
   const [waForm, setWaForm] = useState({
     number: '',
-    defaultMessage: 'I am interested in selling my prawns/fish harvest in Karnataka.',
+    defaultMessage: 'I am interested in selling my prawns/fish harvest.',
   });
 
   useEffect(() => {
@@ -289,7 +289,7 @@ export function AdminWorkspace({
       });
       analyticsCache.current.clear();
       await onRefreshPublicData();
-      Alert.alert('Saved', 'Karnataka (KA) prices updated & 10-day history recorded.');
+      Alert.alert('Saved', 'Prices updated & 10-day history recorded.');
     } catch (err) {
       Alert.alert('Error', err instanceof ApiError ? err.message : 'Failed to save prices');
     } finally {
@@ -420,7 +420,7 @@ export function AdminWorkspace({
             />
 
             <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Price Updates Log (Karnataka · Paged)</Text>
+              <Text style={styles.sectionTitle}>Price Updates Log (Paged)</Text>
               {historyRows.length === 0 ? (
                 <Text style={styles.muted}>No updates recorded for this range.</Text>
               ) : (
@@ -500,7 +500,7 @@ export function AdminWorkspace({
 
         {tab === 'prices' && (
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Update Karnataka Count Prices (KA · INR/kg)</Text>
+            <Text style={styles.sectionTitle}>Update Count Prices (INR/kg)</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
               {priceCategories.map((c) => (
                 <TouchableOpacity
@@ -612,7 +612,7 @@ export function AdminWorkspace({
               />
               <TextInput
                 style={styles.input}
-                placeholder="Buyer Address (Karnataka)"
+                placeholder="Buyer Address"
                 value={buyerForm.address}
                 onChangeText={(v) => setBuyerForm((p) => ({ ...p, address: v }))}
               />

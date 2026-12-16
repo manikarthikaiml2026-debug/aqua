@@ -62,18 +62,18 @@ export function FarmerWorkspace({
     try {
       const dataUrl = await toPng(rateCardRef.current, { pixelRatio: 2, backgroundColor: '#ffffff' });
       const blob = await (await fetch(dataUrl)).blob();
-      const file = new File([blob], 'mk-aqua-karnataka.png', { type: 'image/png' });
+      const file = new File([blob], 'mk-aqua-rates.png', { type: 'image/png' });
 
       if (navigator.share && navigator.canShare?.({ files: [file] })) {
         await navigator.share({
           files: [file],
-          title: `${t('appName')} · ${t('karnatakaLabel')}`,
+          title: t('appName'),
         });
         return;
       }
 
       const link = document.createElement('a');
-      link.download = 'mk-aqua-karnataka.png';
+      link.download = 'mk-aqua-rates.png';
       link.href = dataUrl;
       link.click();
     } catch {
@@ -181,7 +181,7 @@ export function FarmerWorkspace({
                   <h2 style={{ margin: 0, fontSize: 18 }}>
                     {!activeCategory || activeCategory.slug === 'prawns-buyers'
                       ? t('prawnsPriceLive')
-                      : `${categoryTitle} · ${t('karnatakaLabel')}`}
+                      : categoryTitle}
                   </h2>
                   <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
                     {t('updatedAt')}:{' '}
