@@ -4,6 +4,7 @@ import React, { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Alert,
+  Image,
   Linking,
   RefreshControl,
   ScrollView,
@@ -186,7 +187,10 @@ export function FarmerWorkspace({
                   {updatedAt ? new Date(updatedAt).toLocaleDateString('en-GB') : new Date().toLocaleDateString('en-GB')}
                 </Text>
               </View>
-              <Text style={styles.brandTag}>{t('appName')}</Text>
+              <View style={styles.brandRow}>
+                <Image source={require('../../assets/logo.jpg')} style={styles.brandLogo} />
+                <Text style={styles.brandTag}>{t('appName')}</Text>
+              </View>
             </View>
 
             <View style={styles.tableHeader}>
@@ -295,6 +299,18 @@ const styles = StyleSheet.create({
   },
   rateCardTitle: { fontSize: 16, fontWeight: '800', color: COLORS.text },
   rateCardDate: { fontSize: 12, color: COLORS.textMuted, marginTop: 2 },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  brandLogo: {
+    width: 26,
+    height: 26,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
   brandTag: {
     backgroundColor: COLORS.primaryLight,
     color: COLORS.primaryDark,

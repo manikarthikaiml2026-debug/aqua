@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { LANGUAGE_OPTIONS } from '../i18n/translations';
 import { COLORS } from '../theme';
 import { AuthUser, SupportedLanguage } from '../types';
@@ -36,13 +36,16 @@ export function TopBar({
           <Ionicons name="menu" size={26} color="#FFFFFF" />
         </TouchableOpacity>
 
-        <View style={styles.titleBox}>
-          <Text style={styles.brand} numberOfLines={1}>
-            {t('appName')}
-          </Text>
-          <Text style={styles.subtitle} numberOfLines={1}>
-            {title}
-          </Text>
+        <View style={styles.titleRow}>
+          <Image source={require('../../assets/logo.jpg')} style={styles.logo} />
+          <View style={styles.titleBox}>
+            <Text style={styles.brand} numberOfLines={1}>
+              {t('appName')}
+            </Text>
+            <Text style={styles.subtitle} numberOfLines={1}>
+              {title}
+            </Text>
+          </View>
         </View>
 
         <TouchableOpacity
@@ -93,7 +96,7 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
     paddingHorizontal: 12,
     borderBottomWidth: 2,
-    borderBottomColor: '#93C5FD',
+    borderBottomColor: '#38BDF8',
     borderBottomLeftRadius: 16,
     borderBottomRightRadius: 16,
   },
@@ -108,9 +111,21 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: 'rgba(255,255,255,0.14)',
   },
+  titleRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 10,
+  },
+  logo: {
+    width: 34,
+    height: 34,
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+  },
   titleBox: {
     flex: 1,
-    marginHorizontal: 12,
   },
   brand: {
     color: '#FFFFFF',
@@ -118,7 +133,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   subtitle: {
-    color: '#DBEAFE',
+    color: '#E0F4FC',
     fontSize: 12,
     marginTop: 1,
   },
@@ -151,7 +166,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   langText: {
-    color: '#EFF6FF',
+    color: '#E0F4FC',
     fontSize: 12,
     fontWeight: '600',
   },

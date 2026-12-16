@@ -96,8 +96,8 @@ export function FarmerWorkspace({
       {offlineMode && (
         <div
           style={{
-            background: '#dbeafe',
-            color: '#1e3a8a',
+            background: '#e0f4fc',
+            color: '#082744',
             padding: '10px 14px',
             borderRadius: 10,
             display: 'flex',
@@ -188,18 +188,31 @@ export function FarmerWorkspace({
                     {updatedAt ? new Date(updatedAt).toLocaleDateString('en-GB') : new Date().toLocaleDateString('en-GB')}
                   </div>
                 </div>
-                <span
-                  style={{
-                    background: 'var(--primary-light)',
-                    color: 'var(--primary-dark)',
-                    padding: '4px 10px',
-                    borderRadius: 8,
-                    fontSize: 11,
-                    fontWeight: 800,
-                  }}
-                >
-                  {t('appName')}
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <img
+                    src="/logo.jpg"
+                    alt={t('appName')}
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: 7,
+                      objectFit: 'cover',
+                      border: '1px solid var(--border)',
+                    }}
+                  />
+                  <span
+                    style={{
+                      background: 'var(--primary-light)',
+                      color: 'var(--primary-dark)',
+                      padding: '4px 10px',
+                      borderRadius: 8,
+                      fontSize: 11,
+                      fontWeight: 800,
+                    }}
+                  >
+                    {t('appName')}
+                  </span>
+                </div>
               </div>
 
               <table className="rate-table">

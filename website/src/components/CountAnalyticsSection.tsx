@@ -4,8 +4,8 @@ import { AnalyticsRange, PriceAnalyticsPayload } from '../types';
 
 const UP_COLOR = '#15803d';
 const DOWN_COLOR = '#dc2626';
-const FLAT_COLOR = '#1d4ed8';
-const LINE_COLORS = ['#1d4ed8', '#0284c7', '#0f766e', '#4f46e5', '#2563eb', '#0369a1'];
+const FLAT_COLOR = '#0d3b66';
+const LINE_COLORS = ['#0d3b66', '#0284c7', '#06b6d4', '#0f766e', '#1d4ed8', '#0369a1'];
 const RANGE_KEYS: AnalyticsRange[] = ['10d', '7d', '1m', '1y', 'date', 'custom'];
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -374,8 +374,8 @@ export function CountAnalyticsSection({
               const labelVal = Math.round(maxBarVal * (1 - frac));
               return (
                 <g key={frac}>
-                  <line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#e2e8f0" />
-                  <text x={4} y={y + 4} fontSize="11" fill="#475569">
+                  <line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#cbe7f5" />
+                  <text x={4} y={y + 4} fontSize="11" fill="#476682">
                     ₹{labelVal}
                   </text>
                 </g>
@@ -408,7 +408,7 @@ export function CountAnalyticsSection({
                     height={h}
                     rx={4}
                     fill={barColor}
-                    stroke={isSelected ? '#1e3a8a' : 'none'}
+                    stroke={isSelected ? '#082744' : 'none'}
                     strokeWidth={isSelected ? 2.4 : 0}
                   />
                   {dateBars.length <= 12 && (
@@ -429,7 +429,7 @@ export function CountAnalyticsSection({
                       y={barHeight - 10}
                       fontSize="10"
                       fontWeight="700"
-                      fill={isSelected ? barColor : '#475569'}
+                      fill={isSelected ? barColor : '#476682'}
                       textAnchor="middle"
                     >
                       {dateLabel}
@@ -455,7 +455,7 @@ export function CountAnalyticsSection({
                       height={tipH}
                       rx={8}
                       fill="#ffffff"
-                      stroke="#1d4ed8"
+                      stroke="#0284c7"
                       strokeWidth="1.5"
                     />
                     <text
@@ -463,7 +463,7 @@ export function CountAnalyticsSection({
                       y={tipY + 17.5}
                       fontSize="13.5"
                       fontWeight="800"
-                      fill="#1e3a8a"
+                      fill="#082744"
                       textAnchor="middle"
                     >
                       {formatDisplayDate(selectedBarPoint.date)} · ₹{selectedBarPoint.price}
@@ -488,7 +488,7 @@ export function CountAnalyticsSection({
                 style={{
                   fontSize: 13.5,
                   fontWeight: 800,
-                  color: '#1e3a8a',
+                  color: '#082744',
                   background: 'var(--primary-light)',
                   padding: '3px 10px',
                   borderRadius: 999,
@@ -543,8 +543,8 @@ export function CountAnalyticsSection({
                 const labelVal = Math.round(maxLineVal - frac * lineRange);
                 return (
                   <g key={frac}>
-                    <line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#e2e8f0" />
-                    <text x={4} y={y + 4} fontSize="11" fill="#475569">
+                    <line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#cbe7f5" />
+                    <text x={4} y={y + 4} fontSize="11" fill="#476682">
                       ₹{labelVal}
                     </text>
                   </g>
@@ -557,7 +557,7 @@ export function CountAnalyticsSection({
                   y1={padTop}
                   x2={getX(activeLineIdx, sampleDates.length)}
                   y2={padTop + linePlotH}
-                  stroke="#93c5fd"
+                  stroke="#38bdf8"
                   strokeWidth="1.8"
                   strokeDasharray="4 3"
                 />
@@ -629,7 +629,7 @@ export function CountAnalyticsSection({
 
               {sampleDates.length > 0 && (
                 <>
-                  <text x={padLeft} y={lineHeight - 6} fontSize="10.5" fontWeight="600" fill="#475569">
+                  <text x={padLeft} y={lineHeight - 6} fontSize="10.5" fontWeight="600" fill="#476682">
                     {formatDisplayDate(sampleDates[0])}
                   </text>
                   {sampleDates.length > 2 && (
@@ -638,7 +638,7 @@ export function CountAnalyticsSection({
                       y={lineHeight - 6}
                       fontSize="10.5"
                       fontWeight="600"
-                      fill="#475569"
+                      fill="#476682"
                       textAnchor="middle"
                     >
                       {formatDisplayDate(sampleDates[Math.floor(sampleDates.length / 2)])}
@@ -650,7 +650,7 @@ export function CountAnalyticsSection({
                       y={lineHeight - 6}
                       fontSize="10.5"
                       fontWeight="600"
-                      fill="#475569"
+                      fill="#476682"
                       textAnchor="end"
                     >
                       {formatDisplayDate(sampleDates[sampleDates.length - 1])}
@@ -678,7 +678,7 @@ export function CountAnalyticsSection({
                         height={tipH}
                         rx={10}
                         fill="#ffffff"
-                        stroke="#1d4ed8"
+                        stroke="#0284c7"
                         strokeWidth="1.6"
                       />
                       <text
@@ -686,7 +686,7 @@ export function CountAnalyticsSection({
                         y={tipY + 17}
                         fontSize="11.5"
                         fontWeight="700"
-                        fill="#475569"
+                        fill="#476682"
                       >
                         {formatDisplayDate(activeLineDate)}
                       </text>

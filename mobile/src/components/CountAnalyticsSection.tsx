@@ -16,8 +16,8 @@ import { AnalyticsRange, PriceAnalyticsPayload } from '../types';
 
 const UP_COLOR = '#15803D';
 const DOWN_COLOR = '#DC2626';
-const FLAT_COLOR = '#1D4ED8';
-const LINE_COLORS = ['#1D4ED8', '#0284C7', '#0F766E', '#4F46E5', '#2563EB', '#0369A1'];
+const FLAT_COLOR = '#0D3B66';
+const LINE_COLORS = ['#0D3B66', '#0284C7', '#06B6D4', '#0F766E', '#1D4ED8', '#0369A1'];
 const RANGE_KEYS: AnalyticsRange[] = ['10d', '7d', '1m', '1y', 'date', 'custom'];
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -348,8 +348,8 @@ export function CountAnalyticsSection({
               const labelVal = Math.round(maxBarVal * (1 - frac));
               return (
                 <React.Fragment key={frac}>
-                  <Line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#E2E8F0" />
-                  <SvgText x={4} y={y + 4} fontSize="9" fill="#475569">
+                  <Line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#CBE7F5" />
+                  <SvgText x={4} y={y + 4} fontSize="9" fill="#476682">
                     ₹{labelVal}
                   </SvgText>
                 </React.Fragment>
@@ -383,7 +383,7 @@ export function CountAnalyticsSection({
                     height={h}
                     rx={3}
                     fill={barColor}
-                    stroke={isSelected ? '#1E3A8A' : 'none'}
+                    stroke={isSelected ? '#082744' : 'none'}
                     strokeWidth={isSelected ? 1.8 : 0}
                     onPress={() => setSelectedBarDate(pt.date)}
                   />
@@ -405,7 +405,7 @@ export function CountAnalyticsSection({
                       y={barHeight - 8}
                       fontSize="8"
                       fontWeight="bold"
-                      fill={isSelected ? barColor : '#475569'}
+                      fill={isSelected ? barColor : '#476682'}
                       textAnchor="middle"
                     >
                       {dateLabel}
@@ -467,8 +467,8 @@ export function CountAnalyticsSection({
                 const labelVal = Math.round(maxLineVal - frac * lineRange);
                 return (
                   <React.Fragment key={frac}>
-                    <Line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#E2E8F0" />
-                    <SvgText x={4} y={y + 4} fontSize="9" fill="#475569">
+                    <Line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#CBE7F5" />
+                    <SvgText x={4} y={y + 4} fontSize="9" fill="#476682">
                       ₹{labelVal}
                     </SvgText>
                   </React.Fragment>
@@ -481,7 +481,7 @@ export function CountAnalyticsSection({
                   y1={padTop}
                   x2={getX(activeLineIdx, sampleDates.length)}
                   y2={padTop + linePlotH}
-                  stroke="#93C5FD"
+                  stroke="#38BDF8"
                   strokeWidth="1.5"
                   strokeDasharray="3 3"
                 />
@@ -553,7 +553,7 @@ export function CountAnalyticsSection({
 
               {sampleDates.length > 0 && (
                 <>
-                  <SvgText x={padLeft} y={lineHeight - 6} fontSize="8.5" fill="#475569">
+                  <SvgText x={padLeft} y={lineHeight - 6} fontSize="8.5" fill="#476682">
                     {formatDisplayDate(sampleDates[0])}
                   </SvgText>
                   {sampleDates.length > 2 && (
@@ -561,7 +561,7 @@ export function CountAnalyticsSection({
                       x={padLeft + plotW / 2}
                       y={lineHeight - 6}
                       fontSize="8.5"
-                      fill="#475569"
+                      fill="#476682"
                       textAnchor="middle"
                     >
                       {formatDisplayDate(sampleDates[Math.floor(sampleDates.length / 2)])}
@@ -572,7 +572,7 @@ export function CountAnalyticsSection({
                       x={width - padRight}
                       y={lineHeight - 6}
                       fontSize="8.5"
-                      fill="#475569"
+                      fill="#476682"
                       textAnchor="end"
                     >
                       {formatDisplayDate(sampleDates[sampleDates.length - 1])}
@@ -629,7 +629,7 @@ export function CountAnalyticsSection({
                         height={tipH}
                         rx={8}
                         fill="#FFFFFF"
-                        stroke="#1D4ED8"
+                        stroke="#0284C7"
                         strokeWidth="1.4"
                       />
                       <SvgText
@@ -637,7 +637,7 @@ export function CountAnalyticsSection({
                         y={tipY + 13}
                         fontSize="9"
                         fontWeight="bold"
-                        fill="#475569"
+                        fill="#476682"
                       >
                         {formatDisplayDate(selectedLineDate)}
                       </SvgText>

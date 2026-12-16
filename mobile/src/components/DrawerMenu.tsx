@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -49,9 +50,12 @@ export function DrawerMenu({
       <View style={styles.overlay}>
         <View style={styles.drawer}>
           <View style={styles.drawerHeader}>
-            <View>
-              <Text style={styles.brand}>{t('appName')}</Text>
-              <Text style={styles.sub}>{t('menuCategories')}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Image source={require('../../assets/logo.jpg')} style={styles.logo} />
+              <View>
+                <Text style={styles.brand}>{t('appName')}</Text>
+                <Text style={styles.sub}>{t('menuCategories')}</Text>
+              </View>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
               <Ionicons name="close" size={22} color="#FFFFFF" />
@@ -168,7 +172,7 @@ const styles = StyleSheet.create({
   drawerHeader: {
     backgroundColor: COLORS.primary,
     borderBottomWidth: 2,
-    borderBottomColor: '#93C5FD',
+    borderBottomColor: '#38BDF8',
     paddingTop: 48,
     paddingBottom: 18,
     paddingHorizontal: 18,
@@ -176,13 +180,19 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  logo: {
+    width: 36,
+    height: 36,
+    borderRadius: 9,
+    backgroundColor: '#FFFFFF',
+  },
   brand: {
     color: '#FFFFFF',
     fontSize: 20,
     fontWeight: '700',
   },
   sub: {
-    color: '#DBEAFE',
+    color: '#E0F4FC',
     fontSize: 12,
     marginTop: 2,
   },

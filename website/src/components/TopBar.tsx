@@ -30,9 +30,24 @@ export function TopBar({
             <Menu size={22} />
           </button>
 
-          <div className="brand-box">
-            <h1 className="brand-title">{t('appName')}</h1>
-            <p className="brand-subtitle">{title}</p>
+          <div className="brand-box" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <img
+              src="/logo.jpg"
+              alt={t('appName')}
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 10,
+                objectFit: 'cover',
+                background: '#ffffff',
+                border: '1.5px solid rgba(255, 255, 255, 0.5)',
+                flexShrink: 0,
+              }}
+            />
+            <div style={{ minWidth: 0 }}>
+              <h1 className="brand-title">{t('appName')}</h1>
+              <p className="brand-subtitle">{title}</p>
+            </div>
           </div>
 
           <button type="button" className="account-pill" onClick={onOpenAuth}>
