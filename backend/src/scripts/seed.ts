@@ -36,9 +36,9 @@ export async function seedDatabase() {
       icon: 'fish',
       sortOrder: 1,
       name: {
-        en: 'Prawns Buyers & Rates',
-        te: 'రొయ్యల ధరలు & కొనుగోలుదారులు',
-        kn: 'ಸೀಗಡಿ ದರಗಳು ಮತ್ತು ಖರೀದಿದಾರರು',
+        en: 'MK Aqua Live Price',
+        te: 'ఎంకే ఆక్వా లైవ్ ధరలు',
+        kn: 'ಎಂಕೆ ಆಕ್ವಾ ಲೈವ್ ದರಗಳು',
       },
     },
     {

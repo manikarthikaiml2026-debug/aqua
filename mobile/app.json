@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "AquaPrice",
+    "name": "MK Aqua",
     "slug": "aquaprice",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -13,7 +13,7 @@
     "android": {
       "package": "com.aquaprice.app",
       "adaptiveIcon": {
-        "backgroundColor": "#4A3423",
+        "backgroundColor": "#1D4ED8",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"

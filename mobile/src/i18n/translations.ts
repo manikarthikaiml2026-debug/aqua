@@ -9,9 +9,9 @@ export const LANGUAGE_OPTIONS: Array<{ code: SupportedLanguage; nativeLabel: str
 export const resources = {
   en: {
     translation: {
-      appName: 'AquaPrice',
+      appName: 'MK Aqua',
       karnatakaLabel: 'Karnataka (KA)',
-      liveRates: 'Live Count Prices',
+      liveRates: 'MK Aqua Live Price',
       priceAnalytics: 'Price Analytics',
       barGraphTitle: 'Bar Graph · Date-Wise Prices',
       lineGraphTitle: 'Line Graph · Date-Wise Trend',
@@ -62,7 +62,7 @@ export const resources = {
   },
   te: {
     translation: {
-      appName: 'ఆక్వాప్రైస్',
+      appName: 'ఎంకే ఆక్వా',
       karnatakaLabel: 'కర్ణాటక (KA)',
       liveRates: 'నేటి కౌంట్ ధరలు',
       priceAnalytics: 'ధరల విశ్లేషణ',
@@ -115,7 +115,7 @@ export const resources = {
   },
   kn: {
     translation: {
-      appName: 'ಆಕ್ವಾಪ್ರೈಸ್',
+      appName: 'ಎಂಕೆ ಆಕ್ವಾ',
       karnatakaLabel: 'ಕರ್ನಾಟಕ (KA)',
       liveRates: 'ಇಂದಿನ ಕೌಂಟ್ ದರಗಳು',
       priceAnalytics: 'ದರ ವಿಶ್ಲೇಷಣೆ',

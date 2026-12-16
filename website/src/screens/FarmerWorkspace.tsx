@@ -62,7 +62,7 @@ export function FarmerWorkspace({
     try {
       const dataUrl = await toPng(rateCardRef.current, { pixelRatio: 2, backgroundColor: '#ffffff' });
       const blob = await (await fetch(dataUrl)).blob();
-      const file = new File([blob], 'aquaprice-karnataka.png', { type: 'image/png' });
+      const file = new File([blob], 'mk-aqua-karnataka.png', { type: 'image/png' });
 
       if (navigator.share && navigator.canShare?.({ files: [file] })) {
         await navigator.share({
@@ -73,7 +73,7 @@ export function FarmerWorkspace({
       }
 
       const link = document.createElement('a');
-      link.download = 'aquaprice-karnataka.png';
+      link.download = 'mk-aqua-karnataka.png';
       link.href = dataUrl;
       link.click();
     } catch {
