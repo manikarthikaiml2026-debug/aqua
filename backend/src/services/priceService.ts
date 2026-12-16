@@ -28,7 +28,7 @@ export async function getLivePrices(params: { categoryId?: string; region?: stri
     Category.findById(categoryObjectId).select('-__v').lean(),
     PriceEntry.find({ categoryId: categoryObjectId, region })
       .select('-updatedBy -__v')
-      .sort({ count: 1 })
+      .sort({ count: -1 })
       .lean(),
   ]);
 

@@ -193,7 +193,9 @@ export function FarmerWorkspace({
               <Text style={[styles.th, { flex: 0.9, textAlign: 'right' }]}>{t('changeLabel')}</Text>
             </View>
 
-            {prices.map((item) => {
+            {[...prices]
+              .sort((a, b) => b.count - a.count)
+              .map((item) => {
               const delta = item.previousPrice ? item.price - item.previousPrice : 0;
               const trendColor =
                 delta > 0

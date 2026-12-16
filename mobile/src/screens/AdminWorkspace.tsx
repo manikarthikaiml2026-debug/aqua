@@ -204,14 +204,16 @@ export function AdminWorkspace({
       );
       if (res.data.items.length > 0) {
         setPriceDrafts(
-          res.data.items.map((item) => ({
-            count: String(item.count),
-            price: String(item.price),
-          }))
+          [...res.data.items]
+            .sort((a, b) => b.count - a.count)
+            .map((item) => ({
+              count: String(item.count),
+              price: String(item.price),
+            }))
         );
       } else {
         setPriceDrafts(
-          [30, 40, 50, 60, 70, 80, 90, 100].map((c) => ({ count: String(c), price: '' }))
+          [100, 90, 80, 70, 60, 50, 40, 30].map((c) => ({ count: String(c), price: '' }))
         );
       }
     } catch (err) {

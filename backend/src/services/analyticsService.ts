@@ -119,7 +119,7 @@ export async function getPriceAnalytics(params: {
         updateCount: { $sum: 1 },
       },
     },
-    { $sort: { _id: 1 } },
+    { $sort: { _id: -1 } },
   ]);
 
   let exactDateMatch = true;
@@ -146,7 +146,7 @@ export async function getPriceAnalytics(params: {
           updateCount: { $sum: 1 },
         },
       },
-      { $sort: { _id: 1 } },
+      { $sort: { _id: -1 } },
     ]);
   }
 

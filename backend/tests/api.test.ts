@@ -108,7 +108,8 @@ describe('AquaPrice Backend API, Middleware, Indexing & Pagination', () => {
     const kaRes = await request(app).get(`/api/v1/prices?categoryId=${prawnsCategoryId}`);
     expect(kaRes.status).toBe(200);
     expect(kaRes.body.data.region).toBe('KA');
-    expect(kaRes.body.data.items.some((i: { count: number }) => i.count === 40)).toBe(true);
+    expect(kaRes.body.data.items[0].count).toBe(100);
+    expect(kaRes.body.data.items[kaRes.body.data.items.length - 1].count).toBe(30);
     expect(kaRes.body.data.items[0].updatedBy).toBeUndefined();
 
     const trendRes = await request(app).get(
@@ -185,6 +186,7 @@ describe('AquaPrice Backend API, Middleware, Indexing & Pagination', () => {
     expect(publicDefaultRes.body.data.meta.range).toBe('10d');
     expect(publicDefaultRes.body.data.meta.region).toBe('KA');
     expect(publicDefaultRes.body.data.countBars.length).toBeGreaterThanOrEqual(8);
+    expect(publicDefaultRes.body.data.countBars[0].count).toBe(100);
     expect(publicDefaultRes.body.data.lineSeries.length).toBeGreaterThanOrEqual(3);
     expect(JSON.stringify(publicDefaultRes.body)).not.toContain('updatedBy');
     expect(JSON.stringify(publicDefaultRes.body)).not.toContain('adminId');

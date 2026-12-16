@@ -64,7 +64,9 @@ export function CountAnalyticsSection({
   const countBars = analytics?.countBars ?? [];
   const series = analytics?.lineSeries ?? [];
   const availableCounts =
-    countBars.length > 0 ? countBars.map((b) => b.count) : [30, 40, 50, 60, 70, 80, 90, 100];
+    countBars.length > 0
+      ? [...countBars.map((b) => b.count)].sort((a, b) => b - a)
+      : [100, 90, 80, 70, 60, 50, 40, 30];
 
   const activeBarSeries =
     series.find((s) => s.count === barFocusCount && s.points.length > 0) ||

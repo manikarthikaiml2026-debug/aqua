@@ -209,7 +209,9 @@ export function FarmerWorkspace({
                   </tr>
                 </thead>
                 <tbody>
-                  {prices.map((item) => {
+                  {[...prices]
+                    .sort((a, b) => b.count - a.count)
+                    .map((item) => {
                     const delta = item.previousPrice ? item.price - item.previousPrice : 0;
                     const trendColor =
                       delta > 0
