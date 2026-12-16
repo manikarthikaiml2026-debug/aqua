@@ -2,8 +2,8 @@ import { SupportedLanguage } from '../types';
 
 export const LANGUAGE_OPTIONS: Array<{ code: SupportedLanguage; nativeLabel: string }> = [
   { code: 'en', nativeLabel: 'English' },
-  { code: 'te', nativeLabel: 'తెలుగు' },
   { code: 'kn', nativeLabel: 'ಕನ್ನಡ' },
+  { code: 'te', nativeLabel: 'తెలుగు' },
 ];
 
 export const resources = {
