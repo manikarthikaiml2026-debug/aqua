@@ -37,6 +37,16 @@ export function createApp() {
     })
   );
 
+  app.get('/', (_req, res) => {
+    res.json({
+      success: true,
+      name: 'AquaPrice API',
+      status: 'ok',
+      health: '/health',
+      apiBase: '/api/v1',
+    });
+  });
+
   app.get('/health', (_req, res) => {
     res.json({ success: true, status: 'ok', timestamp: new Date().toISOString() });
   });

@@ -39,3 +39,10 @@ A React Native (Expo) mobile application with a Node.js + Express + MongoDB back
    npm.cmd run dev
    ```
 3. Open `http://localhost:5173` in your browser. Logging in with your configured `ADMIN_EMAIL` and `ADMIN_PASSWORD` opens the Admin Workspace (with Sidebar Analytics, Bar & Line graphs, State-Wise Price Editor, Buyers, and Settings).
+
+### 4. Deploying on Vercel (Backend + Website)
+- **Backend project** (Root Directory: `backend`, configured with [backend/vercel.json](backend/vercel.json) and [backend/api/index.ts](backend/api/index.ts)):
+  - Add Environment Variables in Vercel: `MONGO_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `SETTINGS_ENCRYPTION_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `CORS_ORIGIN=*`.
+  - In **MongoDB Atlas -> Network Access**, allow `0.0.0.0/0` so Vercel serverless functions can connect.
+- **Website project** (Root Directory: `website`, configured with [website/vercel.json](website/vercel.json)):
+  - Add Environment Variable in Vercel: `VITE_API_URL=https://<your-backend-vercel-domain>/api/v1`.

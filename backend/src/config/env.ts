@@ -25,11 +25,16 @@ const envSchema = z.object({
   DEFAULT_WEATHER_LOCATION_NAME: z.string().default('Bhimavaram'),
 });
 
-const parsed = envSchema.safeParse(process.env);
+const cleanEnv: Record<string, string | undefined> = {};
+for (const [key, value] of Object.entries(process.env)) {
+  const trimmed = value?.trim();
+  cleanEnv[key] = trimmed ? trimmed : undefined;
+}
+
+const parsed = envSchema.safeParse(cleanEnv);
 if (!parsed.success) {
-  // eslint-disable-next-line no-console
-  console.error('Invalid environment configuration:', parsed.error.flatten().fieldErrors);
-  process.exit(1);
+  const details = JSON.stringify(parsed.error.flatten().fieldErrors);
+  throw new Error(`Invalid environment configuration: ${details}`);
 }
 
 export const env = parsed.data;
