@@ -158,7 +158,7 @@ const styles = StyleSheet.create({
   drawer: {
     width: '78%',
     maxWidth: 320,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: COLORS.card,
     height: '100%',
     justifyContent: 'space-between',
   },
@@ -180,7 +180,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   sub: {
-    color: '#CCFBF1',
+    color: '#D6CEC0',
     fontSize: 12,
     marginTop: 2,
   },

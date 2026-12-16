@@ -151,7 +151,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(15, 23, 42, 0.5)',
   },
   sheet: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: COLORS.card,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     maxHeight: '82%',
@@ -196,7 +196,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     borderRadius: 12,
     padding: 14,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: COLORS.surface,
   },
   buyerName: {
     fontSize: 16,

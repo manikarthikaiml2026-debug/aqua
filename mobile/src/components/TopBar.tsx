@@ -116,7 +116,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   subtitle: {
-    color: '#CCFBF1',
+    color: '#D6CEC0',
     fontSize: 12,
     marginTop: 1,
   },
@@ -146,10 +146,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.16)',
   },
   langChipActive: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#FAF7F0',
   },
   langText: {
-    color: '#E2E8F0',
+    color: '#E6DFD3',
     fontSize: 12,
     fontWeight: '600',
   },

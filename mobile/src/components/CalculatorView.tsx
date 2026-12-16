@@ -110,7 +110,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 15,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: COLORS.surface,
   },
   resultsBox: {
     backgroundColor: COLORS.primaryLight,

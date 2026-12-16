@@ -340,7 +340,7 @@ const styles = StyleSheet.create({
     padding: 18,
   },
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: COLORS.card,
     borderRadius: 16,
     maxHeight: '85%',
     overflow: 'hidden',
@@ -377,7 +377,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 14,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: COLORS.surface,
   },
   primaryBtn: {
     backgroundColor: COLORS.primary,

@@ -1,20 +1,21 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 :root {
-  --primary: #0f766e;
-  --primary-dark: #115e59;
-  --primary-light: #ccfbf1;
-  --accent: #ea580c;
-  --whatsapp: #16a34a;
-  --call: #0284c7;
-  --bg: #f1f5f9;
-  --card: #ffffff;
-  --text: #0f172a;
-  --text-muted: #475569;
-  --border: #e2e8f0;
-  --success: #15803d;
-  --danger: #dc2626;
-  --warning: #d97706;
+  --primary: #1b2428;
+  --primary-dark: #0f1417;
+  --primary-light: #efe8d8;
+  --accent: #9a3412;
+  --whatsapp: #14532d;
+  --call: #1e3a5f;
+  --bg: #faf7f0;
+  --card: #fffdf8;
+  --surface: #f3ede0;
+  --text: #14181a;
+  --text-muted: #5c554c;
+  --border: #e3daca;
+  --success: #166534;
+  --danger: #991b1b;
+  --warning: #92400e;
 }
 
 * {
@@ -42,12 +43,12 @@ select {
 }
 
 .topbar {
-  background: var(--primary);
-  color: #ffffff;
+  background: linear-gradient(135deg, #1b2428 0%, #0f1417 100%);
+  color: #faf7f0;
   padding: 12px 18px 14px;
   border-bottom-left-radius: 18px;
   border-bottom-right-radius: 18px;
-  box-shadow: 0 4px 16px rgba(15, 118, 110, 0.18);
+  box-shadow: 0 6px 20px rgba(15, 20, 23, 0.22);
   position: sticky;
   top: 0;
   z-index: 20;
@@ -97,7 +98,7 @@ select {
 .brand-subtitle {
   margin: 2px 0 0;
   font-size: 12px;
-  color: #ccfbf1;
+  color: #d6cec0;
 }
 
 .account-pill {
@@ -131,8 +132,8 @@ select {
   border: none;
   padding: 6px 13px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
-  color: #e2e8f0;
+  background: rgba(250, 247, 240, 0.14);
+  color: #e6dfd3;
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
@@ -140,7 +141,7 @@ select {
 }
 
 .lang-chip.active {
-  background: #ffffff;
+  background: #faf7f0;
   color: var(--primary-dark);
   font-weight: 700;
 }
@@ -198,7 +199,7 @@ select {
 }
 
 .kpi-card {
-  background: #ffffff;
+  background: var(--card);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 14px;
@@ -271,13 +272,13 @@ select {
   border-radius: 10px;
   padding: 10px 12px;
   font-size: 14px;
-  background: #f8fafc;
+  background: var(--surface);
   color: var(--text);
 }
 
 .pill {
   border: 1px solid var(--border);
-  background: #f1f5f9;
+  background: var(--surface);
   color: var(--text);
   padding: 6px 12px;
   border-radius: 999px;
@@ -314,19 +315,19 @@ select {
 
 .rate-table td {
   padding: 12px 6px;
-  border-bottom: 1px solid #f1f5f9;
+  border-bottom: 1px solid var(--surface);
   font-size: 14px;
 }
 
 .rate-table tr.clickable:hover {
-  background: #f8fafc;
+  background: var(--surface);
   cursor: pointer;
 }
 
 .drawer-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.45);
+  background: rgba(15, 20, 23, 0.5);
   z-index: 40;
   display: flex;
 }
@@ -334,18 +335,18 @@ select {
 .drawer-panel {
   width: 300px;
   max-width: 85vw;
-  background: #ffffff;
+  background: var(--card);
   height: 100%;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  box-shadow: 4px 0 24px rgba(15, 23, 42, 0.2);
+  box-shadow: 4px 0 24px rgba(15, 20, 23, 0.22);
 }
 
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.55);
+  background: rgba(15, 20, 23, 0.58);
   z-index: 50;
   display: flex;
   align-items: center;
@@ -358,14 +359,15 @@ select {
   max-width: 520px;
   max-height: 88vh;
   overflow-y: auto;
-  background: #ffffff;
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: 16px;
-  box-shadow: 0 12px 40px rgba(15, 23, 42, 0.25);
+  box-shadow: 0 12px 40px rgba(15, 20, 23, 0.25);
 }
 
 .admin-tabs {
   display: flex;
-  background: #ffffff;
+  background: var(--card);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 4px;

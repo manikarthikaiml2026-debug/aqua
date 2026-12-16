@@ -155,7 +155,7 @@ export function AuthModal({
           <button
             type="button"
             className="icon-btn"
-            style={{ background: '#f1f5f9', color: 'var(--text)' }}
+            style={{ background: '#f3ede0', color: 'var(--text)' }}
             onClick={onClose}
           >
             <X size={18} />
@@ -196,7 +196,7 @@ export function AuthModal({
             <div className="stack">
               <div
                 style={{
-                  background: '#f8fafc',
+                  background: '#f3ede0',
                   border: '1px solid var(--border)',
                   borderRadius: 10,
                   padding: 12,

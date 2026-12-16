@@ -66,7 +66,7 @@ export function BuyersModal({
           <button
             type="button"
             className="icon-btn"
-            style={{ background: '#f1f5f9', color: 'var(--text)' }}
+            style={{ background: '#f3ede0', color: 'var(--text)' }}
             onClick={onClose}
           >
             <X size={18} />
@@ -101,7 +101,7 @@ export function BuyersModal({
                     border: '1px solid var(--border)',
                     borderRadius: 12,
                     padding: 14,
-                    background: '#f8fafc',
+                    background: '#f3ede0',
                   }}
                 >
                   <div style={{ fontSize: 16, fontWeight: 700 }}>{buyer.name}</div>

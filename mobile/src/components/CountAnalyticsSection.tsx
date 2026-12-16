@@ -14,7 +14,7 @@ import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native
 import { COLORS } from '../theme';
 import { AnalyticsRange, PriceAnalyticsPayload } from '../types';
 
-const LINE_COLORS = ['#0F766E', '#EA580C', '#0284C7', '#7C3AED', '#DC2626', '#16A34A'];
+const LINE_COLORS = ['#1B2428', '#9A3412', '#1E3A5F', '#581C87', '#881337', '#14532D'];
 const RANGE_KEYS: AnalyticsRange[] = ['10d', '7d', '1m', '1y', 'date', 'custom'];
 
 interface CountAnalyticsSectionProps {
@@ -289,8 +289,8 @@ export function CountAnalyticsSection({
               const labelVal = Math.round(maxBarVal * (1 - frac));
               return (
                 <React.Fragment key={frac}>
-                  <Line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#E2E8F0" />
-                  <SvgText x={2} y={y + 4} fontSize="9" fill="#64748B">
+                  <Line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#E3DACA" />
+                  <SvgText x={2} y={y + 4} fontSize="9" fill="#5C554C">
                     ₹{labelVal}
                   </SvgText>
                 </React.Fragment>
@@ -321,7 +321,7 @@ export function CountAnalyticsSection({
                       y={Math.max(11, y - 4)}
                       fontSize="8"
                       fontWeight="bold"
-                      fill="#0F172A"
+                      fill="#14181A"
                       textAnchor="middle"
                     >
                       ₹{pt.price}
@@ -333,7 +333,7 @@ export function CountAnalyticsSection({
                       y={barHeight - 8}
                       fontSize="8.5"
                       fontWeight="bold"
-                      fill={isSelected ? COLORS.accent : '#334155'}
+                      fill={isSelected ? COLORS.accent : '#1B2428'}
                       textAnchor="middle"
                     >
                       {dateLabel}
@@ -377,8 +377,8 @@ export function CountAnalyticsSection({
                 const labelVal = Math.round(maxLineVal - frac * lineRange);
                 return (
                   <React.Fragment key={frac}>
-                    <Line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#E2E8F0" />
-                    <SvgText x={2} y={y + 4} fontSize="9" fill="#64748B">
+                    <Line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#E3DACA" />
+                    <SvgText x={2} y={y + 4} fontSize="9" fill="#5C554C">
                       ₹{labelVal}
                     </SvgText>
                   </React.Fragment>
@@ -410,18 +410,18 @@ export function CountAnalyticsSection({
 
               {sampleDates.length > 0 && (
                 <>
-                  <SvgText x={padLeft} y={lineHeight - 6} fontSize="9" fill="#64748B">
+                  <SvgText x={padLeft} y={lineHeight - 6} fontSize="9" fill="#5C554C">
                     {sampleDates[0].slice(2)}
                   </SvgText>
                   <SvgText
                     x={padLeft + plotW / 2 - 16}
                     y={lineHeight - 6}
                     fontSize="9"
-                    fill="#64748B"
+                    fill="#5C554C"
                   >
                     {sampleDates[Math.floor(sampleDates.length / 2)]?.slice(2) || ''}
                   </SvgText>
-                  <SvgText x={width - padRight - 38} y={lineHeight - 6} fontSize="9" fill="#64748B">
+                  <SvgText x={width - padRight - 38} y={lineHeight - 6} fontSize="9" fill="#5C554C">
                     {sampleDates[sampleDates.length - 1].slice(2)}
                   </SvgText>
                 </>
@@ -452,7 +452,7 @@ export function CountAnalyticsSection({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: COLORS.card,
     borderRadius: 14,
     padding: 14,
     borderWidth: 1,
@@ -467,13 +467,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 14,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
   pillActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
   pillText: { fontSize: 12, fontWeight: '600', color: COLORS.text },
-  pillTextActive: { color: '#FFFFFF' },
+  pillTextActive: { color: '#FAF7F0' },
   customRow: { flexDirection: 'row', gap: 8 },
   input: {
     borderWidth: 1,
@@ -482,7 +482,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 7,
     fontSize: 13,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: COLORS.surface,
   },
   applyBtn: {
     backgroundColor: COLORS.primary,

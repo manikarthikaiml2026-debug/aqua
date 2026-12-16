@@ -39,8 +39,8 @@ export function DrawerMenu({
         <div>
           <div
             style={{
-              background: 'var(--primary)',
-              color: '#fff',
+              background: 'linear-gradient(135deg, #1b2428 0%, #0f1417 100%)',
+              color: '#faf7f0',
               padding: '22px 18px',
               display: 'flex',
               justifyContent: 'space-between',
@@ -49,7 +49,7 @@ export function DrawerMenu({
           >
             <div>
               <div style={{ fontSize: 20, fontWeight: 800 }}>{t('appName')}</div>
-              <div style={{ fontSize: 12, color: '#ccfbf1' }}>{t('menuCategories')}</div>
+              <div style={{ fontSize: 12, color: '#d6cec0' }}>{t('menuCategories')}</div>
             </div>
             <button type="button" className="icon-btn" onClick={onClose} aria-label="Close menu">
               <X size={20} />

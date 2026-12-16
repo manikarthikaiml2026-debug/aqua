@@ -420,7 +420,7 @@ export function AdminWorkspace({
                     display: 'flex',
                     justifyContent: 'space-between',
                     padding: '8px 0',
-                    borderBottom: '1px solid #f1f5f9',
+                    borderBottom: '1px solid #efe8d8',
                     fontSize: 13.5,
                   }}
                 >
@@ -484,7 +484,7 @@ export function AdminWorkspace({
                         display: 'flex',
                         justifyContent: 'space-between',
                         padding: '8px 0',
-                        borderBottom: '1px solid #f1f5f9',
+                        borderBottom: '1px solid #efe8d8',
                       }}
                     >
                       <span style={{ fontWeight: 600 }}>{b.name}</span>
@@ -503,7 +503,7 @@ export function AdminWorkspace({
             {auditLogs.map((log) => (
               <div
                 key={log._id}
-                style={{ padding: '8px 0', borderBottom: '1px solid #f1f5f9', fontSize: 13.5 }}
+                style={{ padding: '8px 0', borderBottom: '1px solid #efe8d8', fontSize: 13.5 }}
               >
                 <div style={{ fontWeight: 600 }}>{log.summary}</div>
                 <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
@@ -650,7 +650,7 @@ export function AdminWorkspace({
                 key={b._id}
                 style={{
                   padding: '10px 0',
-                  borderBottom: '1px solid #f1f5f9',
+                  borderBottom: '1px solid #efe8d8',
                   display: 'flex',
                   justifyContent: 'space-between',
                   gap: 10,
@@ -735,7 +735,7 @@ export function AdminWorkspace({
                     display: 'flex',
                     justifyContent: 'space-between',
                     padding: '6px 0',
-                    borderBottom: '1px solid #f1f5f9',
+                    borderBottom: '1px solid #efe8d8',
                     fontSize: 13.5,
                   }}
                 >
