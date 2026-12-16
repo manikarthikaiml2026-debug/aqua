@@ -211,6 +211,16 @@ export function FarmerWorkspace({
                 <tbody>
                   {prices.map((item) => {
                     const delta = item.previousPrice ? item.price - item.previousPrice : 0;
+                    const pct =
+                      item.previousPrice > 0
+                        ? ((delta / item.previousPrice) * 100).toFixed(1)
+                        : '0.0';
+                    const trendColor =
+                      delta > 0
+                        ? 'var(--success)'
+                        : delta < 0
+                          ? 'var(--danger)'
+                          : 'var(--primary-dark)';
                     return (
                       <tr
                         key={item._id}
@@ -218,7 +228,7 @@ export function FarmerWorkspace({
                         onClick={() => onOpenSellModal(item.count)}
                       >
                         <td style={{ fontWeight: 700 }}>{item.count} Count</td>
-                        <td style={{ textAlign: 'right', fontWeight: 800, color: 'var(--primary-dark)', fontSize: 16 }}>
+                        <td style={{ textAlign: 'right', fontWeight: 800, color: trendColor, fontSize: 16 }}>
                           ₹{item.price}
                         </td>
                         <td
@@ -234,7 +244,11 @@ export function FarmerWorkspace({
                                   : 'var(--text-muted)',
                           }}
                         >
-                          {delta > 0 ? `▲ +₹${delta}` : delta < 0 ? `▼ -₹${Math.abs(delta)}` : '—'}
+                          {delta > 0
+                            ? `▲ +₹${delta} (+${pct}%)`
+                            : delta < 0
+                              ? `▼ -₹${Math.abs(delta)} (${pct}%)`
+                              : '— 0.0%'}
                         </td>
                       </tr>
                     );

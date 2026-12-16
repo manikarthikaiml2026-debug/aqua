@@ -14,8 +14,22 @@ import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native
 import { COLORS } from '../theme';
 import { AnalyticsRange, PriceAnalyticsPayload } from '../types';
 
+const UP_COLOR = '#15803D';
+const DOWN_COLOR = '#DC2626';
+const FLAT_COLOR = '#4A3423';
 const LINE_COLORS = ['#4A3423', '#B88933', '#7A542E', '#9A6B1F', '#63412C', '#2F5233'];
 const RANGE_KEYS: AnalyticsRange[] = ['10d', '7d', '1m', '1y', 'date', 'custom'];
+
+function getDeltaStats(current: number, previous?: number) {
+  if (previous === undefined || previous <= 0) {
+    return { diff: 0, pctText: '0.0%', color: FLAT_COLOR };
+  }
+  const diff = current - previous;
+  const pct = (diff / previous) * 100;
+  if (diff > 0) return { diff, pctText: `+${pct.toFixed(1)}%`, color: UP_COLOR };
+  if (diff < 0) return { diff, pctText: `${pct.toFixed(1)}%`, color: DOWN_COLOR };
+  return { diff: 0, pctText: '0.0%', color: FLAT_COLOR };
+}
 
 interface CountAnalyticsSectionProps {
   analytics: PriceAnalyticsPayload | null;
@@ -136,9 +150,18 @@ export function CountAnalyticsSection({
     }
   };
 
-  const selectedBarPoint = selectedBarDate
-    ? dateBars.find((d) => d.date === selectedBarDate)
-    : dateBars[dateBars.length - 1];
+  const selectedBarIdx = selectedBarDate
+    ? dateBars.findIndex((d) => d.date === selectedBarDate)
+    : dateBars.length - 1;
+  const selectedBarPoint = selectedBarIdx >= 0 ? dateBars[selectedBarIdx] : undefined;
+  const selectedBarPrev = selectedBarIdx > 0 ? dateBars[selectedBarIdx - 1] : undefined;
+  const selectedBarMeta = selectedBarPoint
+    ? getDeltaStats(selectedBarPoint.price, selectedBarPrev?.price)
+    : null;
+  const overallBarMeta =
+    dateBars.length >= 2
+      ? getDeltaStats(dateBars[dateBars.length - 1].price, dateBars[0].price)
+      : null;
 
   return (
     <View style={{ gap: 12 }}>
@@ -253,11 +276,34 @@ export function CountAnalyticsSection({
           <Text style={styles.subHeading}>
             {t('barGraphTitle')} ({activeBarCount}c)
           </Text>
-          {selectedBarPoint ? (
-            <Text style={{ fontSize: 11.5, fontWeight: '700', color: COLORS.accent }}>
-              {selectedBarPoint.date}: ₹{selectedBarPoint.price}
-            </Text>
-          ) : null}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            {overallBarMeta ? (
+              <Text
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: '800',
+                  color: overallBarMeta.color,
+                  backgroundColor:
+                    overallBarMeta.diff > 0
+                      ? '#DCFCE7'
+                      : overallBarMeta.diff < 0
+                        ? '#FEE2E2'
+                        : COLORS.surface,
+                  paddingHorizontal: 7,
+                  paddingVertical: 2,
+                  borderRadius: 8,
+                }}
+              >
+                {overallBarMeta.diff > 0 ? '▲ ' : overallBarMeta.diff < 0 ? '▼ ' : ''}
+                {overallBarMeta.pctText}
+              </Text>
+            ) : null}
+            {selectedBarPoint && selectedBarMeta ? (
+              <Text style={{ fontSize: 11.5, fontWeight: '700', color: selectedBarMeta.color }}>
+                {selectedBarPoint.date.slice(5)}: ₹{selectedBarPoint.price} ({selectedBarMeta.pctText})
+              </Text>
+            ) : null}
+          </View>
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -304,6 +350,8 @@ export function CountAnalyticsSection({
               const isSelected = selectedBarPoint?.date === pt.date;
               const showTick = idx % barLabelStep === 0 || idx === dateBars.length - 1;
               const dateLabel = pt.date.length >= 10 ? pt.date.slice(5) : pt.date;
+              const prevPrice = idx > 0 ? dateBars[idx - 1].price : undefined;
+              const { color: barColor, pctText } = getDeltaStats(pt.price, prevPrice);
               return (
                 <React.Fragment key={pt.date}>
                   <Rect
@@ -312,19 +360,22 @@ export function CountAnalyticsSection({
                     width={barW}
                     height={h}
                     rx={3}
-                    fill={isSelected ? COLORS.accent : COLORS.primary}
+                    fill={barColor}
+                    stroke={isSelected ? '#2A1E16' : 'none'}
+                    strokeWidth={isSelected ? 1.8 : 0}
                     onPress={() => setSelectedBarDate(pt.date)}
                   />
-                  {dateBars.length <= 12 && (
+                  {dateBars.length <= 10 && (
                     <SvgText
                       x={x + barW / 2}
                       y={Math.max(11, y - 4)}
-                      fontSize="8"
+                      fontSize="7.5"
                       fontWeight="bold"
-                      fill="#2A1E16"
+                      fill={barColor}
                       textAnchor="middle"
                     >
                       ₹{pt.price}
+                      {idx > 0 ? ` (${pctText})` : ''}
                     </SvgText>
                   )}
                   {showTick && (
@@ -333,7 +384,7 @@ export function CountAnalyticsSection({
                       y={barHeight - 8}
                       fontSize="8.5"
                       fontWeight="bold"
-                      fill={isSelected ? COLORS.accent : '#4A3423'}
+                      fill={isSelected ? barColor : '#4A3423'}
                       textAnchor="middle"
                     >
                       {dateLabel}
@@ -387,23 +438,58 @@ export function CountAnalyticsSection({
 
               {series.map((s, sIdx) => {
                 if (s.points.length === 0) return null;
-                const color = LINE_COLORS[sIdx % LINE_COLORS.length];
+                const baseColor = LINE_COLORS[sIdx % LINE_COLORS.length];
+                const singleSeriesMode = series.filter((x) => x.points.length > 0).length === 1;
                 const poly = s.points
                   .map((pt, idx) => `${getX(idx, s.points.length)},${getY(pt.price)}`)
                   .join(' ');
                 return (
                   <React.Fragment key={s.count}>
-                    <Polyline fill="none" stroke={color} strokeWidth="2.2" points={poly} />
+                    {singleSeriesMode && s.points.length > 1 ? (
+                      s.points.slice(1).map((pt, idx) => {
+                        const prev = s.points[idx];
+                        const segColor =
+                          pt.price > prev.price
+                            ? UP_COLOR
+                            : pt.price < prev.price
+                              ? DOWN_COLOR
+                              : FLAT_COLOR;
+                        return (
+                          <Line
+                            key={`${s.count}-seg-${pt.date}`}
+                            x1={getX(idx, s.points.length)}
+                            y1={getY(prev.price)}
+                            x2={getX(idx + 1, s.points.length)}
+                            y2={getY(pt.price)}
+                            stroke={segColor}
+                            strokeWidth="2.5"
+                          />
+                        );
+                      })
+                    ) : (
+                      <Polyline fill="none" stroke={baseColor} strokeWidth="2.2" points={poly} />
+                    )}
                     {s.points.length <= 31 &&
-                      s.points.map((pt, idx) => (
-                        <Circle
-                          key={`${s.count}-${pt.date}`}
-                          cx={getX(idx, s.points.length)}
-                          cy={getY(pt.price)}
-                          r="2.5"
-                          fill={color}
-                        />
-                      ))}
+                      s.points.map((pt, idx) => {
+                        const prev = idx > 0 ? s.points[idx - 1].price : undefined;
+                        const dotColor =
+                          prev === undefined
+                            ? baseColor
+                            : pt.price > prev
+                              ? UP_COLOR
+                              : pt.price < prev
+                                ? DOWN_COLOR
+                                : baseColor;
+                        return (
+                          <Circle
+                            key={`${s.count}-${pt.date}`}
+                            cx={getX(idx, s.points.length)}
+                            cy={getY(pt.price)}
+                            r="2.8"
+                            fill={dotColor}
+                          />
+                        );
+                      })}
                   </React.Fragment>
                 );
               })}
@@ -429,19 +515,27 @@ export function CountAnalyticsSection({
             </Svg>
 
             <View style={styles.legendWrap}>
-              {series.map((s, idx) => (
-                <View key={s.count} style={styles.legendItem}>
-                  <View
-                    style={[
-                      styles.dot,
-                      { backgroundColor: LINE_COLORS[idx % LINE_COLORS.length] },
-                    ]}
-                  />
-                  <Text style={styles.legendText}>
-                    {s.count}c: ₹{s.latest} (₹{s.min}–₹{s.max})
-                  </Text>
-                </View>
-              ))}
+              {series.map((s, idx) => {
+                const firstPrice = s.points[0]?.price;
+                const { diff, pctText, color } = getDeltaStats(s.latest, firstPrice);
+                return (
+                  <View key={s.count} style={styles.legendItem}>
+                    <View
+                      style={[
+                        styles.dot,
+                        { backgroundColor: LINE_COLORS[idx % LINE_COLORS.length] },
+                      ]}
+                    />
+                    <Text style={styles.legendText}>
+                      {s.count}c:{' '}
+                      <Text style={{ color, fontWeight: '800' }}>
+                        ₹{s.latest} {diff > 0 ? '▲' : diff < 0 ? '▼' : ''} {pctText}
+                      </Text>{' '}
+                      (₹{s.min}–₹{s.max})
+                    </Text>
+                  </View>
+                );
+              })}
             </View>
           </>
         )}

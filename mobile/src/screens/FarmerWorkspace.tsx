@@ -195,6 +195,16 @@ export function FarmerWorkspace({
 
             {prices.map((item) => {
               const delta = item.previousPrice ? item.price - item.previousPrice : 0;
+              const pct =
+                item.previousPrice > 0
+                  ? ((delta / item.previousPrice) * 100).toFixed(1)
+                  : '0.0';
+              const trendColor =
+                delta > 0
+                  ? COLORS.success
+                  : delta < 0
+                    ? COLORS.danger
+                    : COLORS.primaryDark;
               return (
                 <TouchableOpacity
                   key={item._id}
@@ -202,14 +212,14 @@ export function FarmerWorkspace({
                   onPress={() => onOpenSellModal(item.count)}
                 >
                   <Text style={[styles.tdCount, { flex: 1 }]}>{item.count} Count</Text>
-                  <Text style={[styles.tdPrice, { flex: 1, textAlign: 'right' }]}>
+                  <Text style={[styles.tdPrice, { flex: 1, textAlign: 'right', color: trendColor }]}>
                     ₹{item.price}
                   </Text>
                   <Text
                     style={[
                       styles.tdDelta,
                       {
-                        flex: 0.9,
+                        flex: 1,
                         textAlign: 'right',
                         color:
                           delta > 0
@@ -220,7 +230,11 @@ export function FarmerWorkspace({
                       },
                     ]}
                   >
-                    {delta > 0 ? `▲ +₹${delta}` : delta < 0 ? `▼ -₹${Math.abs(delta)}` : '—'}
+                    {delta > 0
+                      ? `▲ +₹${delta} (+${pct}%)`
+                      : delta < 0
+                        ? `▼ -₹${Math.abs(delta)} (${pct}%)`
+                        : '— 0.0%'}
                   </Text>
                 </TouchableOpacity>
               );

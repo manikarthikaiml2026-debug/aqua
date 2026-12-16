@@ -12,7 +12,7 @@ export const COLORS = {
   text: '#2A1E16',
   textMuted: '#6E5D4F',
   border: '#E3D5BA',
-  success: '#2F5233',
-  danger: '#8B2626',
+  success: '#15803D',
+  danger: '#DC2626',
   warning: '#9A6B1F',
 };

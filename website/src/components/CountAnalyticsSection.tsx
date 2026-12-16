@@ -2,8 +2,22 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AnalyticsRange, PriceAnalyticsPayload } from '../types';
 
+const UP_COLOR = '#15803d';
+const DOWN_COLOR = '#dc2626';
+const FLAT_COLOR = '#4a3423';
 const LINE_COLORS = ['#4a3423', '#b88933', '#7a542e', '#9a6b1f', '#63412c', '#2f5233'];
 const RANGE_KEYS: AnalyticsRange[] = ['10d', '7d', '1m', '1y', 'date', 'custom'];
+
+function getDeltaStats(current: number, previous?: number) {
+  if (previous === undefined || previous <= 0) {
+    return { diff: 0, pctText: '0.0%', color: FLAT_COLOR };
+  }
+  const diff = current - previous;
+  const pct = (diff / previous) * 100;
+  if (diff > 0) return { diff, pctText: `+${pct.toFixed(1)}%`, color: UP_COLOR };
+  if (diff < 0) return { diff, pctText: `${pct.toFixed(1)}%`, color: DOWN_COLOR };
+  return { diff: 0, pctText: '0.0%', color: FLAT_COLOR };
+}
 
 interface CountAnalyticsSectionProps {
   analytics: PriceAnalyticsPayload | null;
@@ -122,9 +136,18 @@ export function CountAnalyticsSection({
     }
   };
 
-  const selectedBarPoint = selectedBarDate
-    ? dateBars.find((d) => d.date === selectedBarDate)
-    : dateBars[dateBars.length - 1];
+  const selectedBarIdx = selectedBarDate
+    ? dateBars.findIndex((d) => d.date === selectedBarDate)
+    : dateBars.length - 1;
+  const selectedBarPoint = selectedBarIdx >= 0 ? dateBars[selectedBarIdx] : undefined;
+  const selectedBarPrev = selectedBarIdx > 0 ? dateBars[selectedBarIdx - 1] : undefined;
+  const selectedBarMeta = selectedBarPoint
+    ? getDeltaStats(selectedBarPoint.price, selectedBarPrev?.price)
+    : null;
+  const overallBarMeta =
+    dateBars.length >= 2
+      ? getDeltaStats(dateBars[dateBars.length - 1].price, dateBars[0].price)
+      : null;
 
   return (
     <div className="stack">
@@ -238,11 +261,33 @@ export function CountAnalyticsSection({
           <h3 style={{ margin: 0, fontSize: 16 }}>
             {t('barGraphTitle')} ({activeBarCount}c)
           </h3>
-          {selectedBarPoint && (
-            <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--accent)' }}>
-              {selectedBarPoint.date}: ₹{selectedBarPoint.price}
-            </span>
-          )}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {overallBarMeta && (
+              <span
+                style={{
+                  fontSize: 12,
+                  fontWeight: 800,
+                  color: overallBarMeta.color,
+                  background:
+                    overallBarMeta.diff > 0
+                      ? '#dcfce7'
+                      : overallBarMeta.diff < 0
+                        ? '#fee2e2'
+                        : 'var(--surface)',
+                  padding: '3px 8px',
+                  borderRadius: 999,
+                }}
+              >
+                {overallBarMeta.diff > 0 ? '▲ ' : overallBarMeta.diff < 0 ? '▼ ' : ''}
+                {overallBarMeta.pctText}
+              </span>
+            )}
+            {selectedBarPoint && selectedBarMeta && (
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: selectedBarMeta.color }}>
+                {selectedBarPoint.date}: ₹{selectedBarPoint.price} ({selectedBarMeta.pctText})
+              </span>
+            )}
+          </div>
         </div>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -284,6 +329,8 @@ export function CountAnalyticsSection({
               const isSelected = selectedBarPoint?.date === pt.date;
               const showTick = idx % barLabelStep === 0 || idx === dateBars.length - 1;
               const dateLabel = pt.date.length >= 10 ? pt.date.slice(5) : pt.date;
+              const prevPrice = idx > 0 ? dateBars[idx - 1].price : undefined;
+              const { color: barColor, pctText } = getDeltaStats(pt.price, prevPrice);
               return (
                 <g
                   key={pt.date}
@@ -296,18 +343,21 @@ export function CountAnalyticsSection({
                     width={barW}
                     height={h}
                     rx={4}
-                    fill={isSelected ? 'var(--accent)' : 'var(--primary)'}
+                    fill={barColor}
+                    stroke={isSelected ? '#2a1e16' : 'none'}
+                    strokeWidth={isSelected ? 2 : 0}
                   />
-                  {dateBars.length <= 14 && (
+                  {dateBars.length <= 12 && (
                     <text
                       x={x + barW / 2}
-                      y={Math.max(13, y - 5)}
-                      fontSize="10.5"
+                      y={Math.max(12, y - 5)}
+                      fontSize="10"
                       fontWeight="700"
-                      fill="#2a1e16"
+                      fill={barColor}
                       textAnchor="middle"
                     >
                       ₹{pt.price}
+                      {idx > 0 ? ` (${pctText})` : ''}
                     </text>
                   )}
                   {showTick && (
@@ -316,7 +366,7 @@ export function CountAnalyticsSection({
                       y={barHeight - 10}
                       fontSize="10.5"
                       fontWeight="700"
-                      fill={isSelected ? 'var(--accent)' : '#4a3423'}
+                      fill={isSelected ? barColor : '#4a3423'}
                       textAnchor="middle"
                     >
                       {dateLabel}
@@ -370,23 +420,58 @@ export function CountAnalyticsSection({
 
               {series.map((s, sIdx) => {
                 if (s.points.length === 0) return null;
-                const color = LINE_COLORS[sIdx % LINE_COLORS.length];
+                const baseColor = LINE_COLORS[sIdx % LINE_COLORS.length];
+                const singleSeriesMode = series.filter((x) => x.points.length > 0).length === 1;
                 const poly = s.points
                   .map((pt, idx) => `${getX(idx, s.points.length)},${getY(pt.price)}`)
                   .join(' ');
                 return (
                   <g key={s.count}>
-                    <polyline fill="none" stroke={color} strokeWidth="2.5" points={poly} />
+                    {singleSeriesMode && s.points.length > 1 ? (
+                      s.points.slice(1).map((pt, idx) => {
+                        const prev = s.points[idx];
+                        const segColor =
+                          pt.price > prev.price
+                            ? UP_COLOR
+                            : pt.price < prev.price
+                              ? DOWN_COLOR
+                              : FLAT_COLOR;
+                        return (
+                          <line
+                            key={`${s.count}-seg-${pt.date}`}
+                            x1={getX(idx, s.points.length)}
+                            y1={getY(prev.price)}
+                            x2={getX(idx + 1, s.points.length)}
+                            y2={getY(pt.price)}
+                            stroke={segColor}
+                            strokeWidth="2.8"
+                          />
+                        );
+                      })
+                    ) : (
+                      <polyline fill="none" stroke={baseColor} strokeWidth="2.4" points={poly} />
+                    )}
                     {s.points.length <= 31 &&
-                      s.points.map((pt, idx) => (
-                        <circle
-                          key={`${s.count}-${pt.date}`}
-                          cx={getX(idx, s.points.length)}
-                          cy={getY(pt.price)}
-                          r="3"
-                          fill={color}
-                        />
-                      ))}
+                      s.points.map((pt, idx) => {
+                        const prev = idx > 0 ? s.points[idx - 1].price : undefined;
+                        const dotColor =
+                          prev === undefined
+                            ? baseColor
+                            : pt.price > prev
+                              ? UP_COLOR
+                              : pt.price < prev
+                                ? DOWN_COLOR
+                                : baseColor;
+                        return (
+                          <circle
+                            key={`${s.count}-${pt.date}`}
+                            cx={getX(idx, s.points.length)}
+                            cy={getY(pt.price)}
+                            r="3.2"
+                            fill={dotColor}
+                          />
+                        );
+                      })}
                   </g>
                 );
               })}
@@ -407,24 +492,32 @@ export function CountAnalyticsSection({
             </svg>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-              {series.map((s, idx) => (
-                <div
-                  key={s.count}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600 }}
-                >
-                  <span
-                    style={{
-                      width: 10,
-                      height: 10,
-                      borderRadius: 5,
-                      background: LINE_COLORS[idx % LINE_COLORS.length],
-                    }}
-                  />
-                  <span>
-                    {s.count}c: ₹{s.latest} (₹{s.min}–₹{s.max})
-                  </span>
-                </div>
-              ))}
+              {series.map((s, idx) => {
+                const firstPrice = s.points[0]?.price;
+                const { diff, pctText, color } = getDeltaStats(s.latest, firstPrice);
+                return (
+                  <div
+                    key={s.count}
+                    style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600 }}
+                  >
+                    <span
+                      style={{
+                        width: 10,
+                        height: 10,
+                        borderRadius: 5,
+                        background: LINE_COLORS[idx % LINE_COLORS.length],
+                      }}
+                    />
+                    <span>
+                      {s.count}c:{' '}
+                      <strong style={{ color }}>
+                        ₹{s.latest} {diff > 0 ? '▲' : diff < 0 ? '▼' : ''} {pctText}
+                      </strong>{' '}
+                      (₹{s.min}–₹{s.max})
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </>
         )}
