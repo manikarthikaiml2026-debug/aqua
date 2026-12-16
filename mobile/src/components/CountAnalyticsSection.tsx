@@ -14,7 +14,7 @@ import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native
 import { COLORS } from '../theme';
 import { AnalyticsRange, PriceAnalyticsPayload } from '../types';
 
-const LINE_COLORS = ['#1B2428', '#9A3412', '#1E3A5F', '#581C87', '#881337', '#14532D'];
+const LINE_COLORS = ['#4A3423', '#B88933', '#7A542E', '#9A6B1F', '#63412C', '#2F5233'];
 const RANGE_KEYS: AnalyticsRange[] = ['10d', '7d', '1m', '1y', 'date', 'custom'];
 
 interface CountAnalyticsSectionProps {
@@ -289,8 +289,8 @@ export function CountAnalyticsSection({
               const labelVal = Math.round(maxBarVal * (1 - frac));
               return (
                 <React.Fragment key={frac}>
-                  <Line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#E3DACA" />
-                  <SvgText x={2} y={y + 4} fontSize="9" fill="#5C554C">
+                  <Line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#E3D5BA" />
+                  <SvgText x={2} y={y + 4} fontSize="9" fill="#6E5D4F">
                     ₹{labelVal}
                   </SvgText>
                 </React.Fragment>
@@ -321,7 +321,7 @@ export function CountAnalyticsSection({
                       y={Math.max(11, y - 4)}
                       fontSize="8"
                       fontWeight="bold"
-                      fill="#14181A"
+                      fill="#2A1E16"
                       textAnchor="middle"
                     >
                       ₹{pt.price}
@@ -333,7 +333,7 @@ export function CountAnalyticsSection({
                       y={barHeight - 8}
                       fontSize="8.5"
                       fontWeight="bold"
-                      fill={isSelected ? COLORS.accent : '#1B2428'}
+                      fill={isSelected ? COLORS.accent : '#4A3423'}
                       textAnchor="middle"
                     >
                       {dateLabel}
@@ -377,8 +377,8 @@ export function CountAnalyticsSection({
                 const labelVal = Math.round(maxLineVal - frac * lineRange);
                 return (
                   <React.Fragment key={frac}>
-                    <Line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#E3DACA" />
-                    <SvgText x={2} y={y + 4} fontSize="9" fill="#5C554C">
+                    <Line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#E3D5BA" />
+                    <SvgText x={2} y={y + 4} fontSize="9" fill="#6E5D4F">
                       ₹{labelVal}
                     </SvgText>
                   </React.Fragment>
@@ -410,18 +410,18 @@ export function CountAnalyticsSection({
 
               {sampleDates.length > 0 && (
                 <>
-                  <SvgText x={padLeft} y={lineHeight - 6} fontSize="9" fill="#5C554C">
+                  <SvgText x={padLeft} y={lineHeight - 6} fontSize="9" fill="#6E5D4F">
                     {sampleDates[0].slice(2)}
                   </SvgText>
                   <SvgText
                     x={padLeft + plotW / 2 - 16}
                     y={lineHeight - 6}
                     fontSize="9"
-                    fill="#5C554C"
+                    fill="#6E5D4F"
                   >
                     {sampleDates[Math.floor(sampleDates.length / 2)]?.slice(2) || ''}
                   </SvgText>
-                  <SvgText x={width - padRight - 38} y={lineHeight - 6} fontSize="9" fill="#5C554C">
+                  <SvgText x={width - padRight - 38} y={lineHeight - 6} fontSize="9" fill="#6E5D4F">
                     {sampleDates[sampleDates.length - 1].slice(2)}
                   </SvgText>
                 </>

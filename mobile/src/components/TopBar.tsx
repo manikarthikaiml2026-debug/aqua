@@ -92,6 +92,8 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 10,
     paddingHorizontal: 12,
+    borderBottomWidth: 2,
+    borderBottomColor: '#D9B86C',
     borderBottomLeftRadius: 16,
     borderBottomRightRadius: 16,
   },
@@ -116,7 +118,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   subtitle: {
-    color: '#D6CEC0',
+    color: '#F4E3B8',
     fontSize: 12,
     marginTop: 1,
   },
@@ -146,10 +148,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.16)',
   },
   langChipActive: {
-    backgroundColor: '#FAF7F0',
+    backgroundColor: '#F3E7C9',
   },
   langText: {
-    color: '#E6DFD3',
+    color: '#F4E9D2',
     fontSize: 12,
     fontWeight: '600',
   },

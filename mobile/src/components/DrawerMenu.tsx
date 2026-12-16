@@ -167,6 +167,8 @@ const styles = StyleSheet.create({
   },
   drawerHeader: {
     backgroundColor: COLORS.primary,
+    borderBottomWidth: 2,
+    borderBottomColor: '#D9B86C',
     paddingTop: 48,
     paddingBottom: 18,
     paddingHorizontal: 18,
@@ -180,7 +182,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   sub: {
-    color: '#D6CEC0',
+    color: '#F4E3B8',
     fontSize: 12,
     marginTop: 2,
   },

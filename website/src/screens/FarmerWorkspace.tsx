@@ -96,8 +96,8 @@ export function FarmerWorkspace({
       {offlineMode && (
         <div
           style={{
-            background: '#efe8d8',
-            color: '#92400e',
+            background: '#f3e7c9',
+            color: '#6e5018',
             padding: '10px 14px',
             borderRadius: 10,
             display: 'flex',

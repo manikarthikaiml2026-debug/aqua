@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AnalyticsRange, PriceAnalyticsPayload } from '../types';
 
-const LINE_COLORS = ['#1b2428', '#9a3412', '#1e3a5f', '#581c87', '#881337', '#14532d'];
+const LINE_COLORS = ['#4a3423', '#b88933', '#7a542e', '#9a6b1f', '#63412c', '#2f5233'];
 const RANGE_KEYS: AnalyticsRange[] = ['10d', '7d', '1m', '1y', 'date', 'custom'];
 
 interface CountAnalyticsSectionProps {
@@ -269,8 +269,8 @@ export function CountAnalyticsSection({
               const labelVal = Math.round(maxBarVal * (1 - frac));
               return (
                 <g key={frac}>
-                  <line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#e3daca" />
-                  <text x={4} y={y + 4} fontSize="11" fill="#5c554c">
+                  <line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#e3d5ba" />
+                  <text x={4} y={y + 4} fontSize="11" fill="#6e5d4f">
                     ₹{labelVal}
                   </text>
                 </g>
@@ -304,7 +304,7 @@ export function CountAnalyticsSection({
                       y={Math.max(13, y - 5)}
                       fontSize="10.5"
                       fontWeight="700"
-                      fill="#14181a"
+                      fill="#2a1e16"
                       textAnchor="middle"
                     >
                       ₹{pt.price}
@@ -316,7 +316,7 @@ export function CountAnalyticsSection({
                       y={barHeight - 10}
                       fontSize="10.5"
                       fontWeight="700"
-                      fill={isSelected ? 'var(--accent)' : '#1b2428'}
+                      fill={isSelected ? 'var(--accent)' : '#4a3423'}
                       textAnchor="middle"
                     >
                       {dateLabel}
@@ -360,8 +360,8 @@ export function CountAnalyticsSection({
                 const labelVal = Math.round(maxLineVal - frac * lineRange);
                 return (
                   <g key={frac}>
-                    <line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#e3daca" />
-                    <text x={4} y={y + 4} fontSize="11" fill="#5c554c">
+                    <line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#e3d5ba" />
+                    <text x={4} y={y + 4} fontSize="11" fill="#6e5d4f">
                       ₹{labelVal}
                     </text>
                   </g>
@@ -393,13 +393,13 @@ export function CountAnalyticsSection({
 
               {sampleDates.length > 0 && (
                 <>
-                  <text x={padLeft} y={lineHeight - 6} fontSize="11" fill="#5c554c">
+                  <text x={padLeft} y={lineHeight - 6} fontSize="11" fill="#6e5d4f">
                     {sampleDates[0]}
                   </text>
-                  <text x={padLeft + plotW / 2 - 28} y={lineHeight - 6} fontSize="11" fill="#5c554c">
+                  <text x={padLeft + plotW / 2 - 28} y={lineHeight - 6} fontSize="11" fill="#6e5d4f">
                     {sampleDates[Math.floor(sampleDates.length / 2)] || ''}
                   </text>
-                  <text x={width - padRight - 70} y={lineHeight - 6} fontSize="11" fill="#5c554c">
+                  <text x={width - padRight - 70} y={lineHeight - 6} fontSize="11" fill="#6e5d4f">
                     {sampleDates[sampleDates.length - 1]}
                   </text>
                 </>
