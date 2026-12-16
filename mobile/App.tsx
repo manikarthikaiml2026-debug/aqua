@@ -129,8 +129,24 @@ export default function App() {
           setPrices(priceRes.data.items);
           setUpdatedAt(priceRes.data.updatedAt);
           await writeCache(`prices:${catId}`, priceRes.data);
+          const customRangeCounts = priceRes.data.items
+            .filter((p) => p.countLabel?.includes('-') || p.count === 30)
+            .map((p) => p.count);
+          const effectiveCounts = Array.from(new Set([...counts, ...customRangeCounts])).sort(
+            (a, b) => b - a
+          );
+          if (effectiveCounts.join(',') !== counts.join(',')) {
+            setSelectedCounts(effectiveCounts);
+          }
           // Default 10-day analytics ONLY on initial load (other ranges lazy-loaded on click)
-          await fetchAnalyticsForRange(catId, '10d', counts, undefined, undefined, forceRefresh);
+          await fetchAnalyticsForRange(
+            catId,
+            '10d',
+            effectiveCounts,
+            undefined,
+            undefined,
+            forceRefresh
+          );
           setAnalyticsRange('10d');
         }
         setBuyers(buyersRes.data.buyers);
@@ -364,6 +380,12 @@ export default function App() {
             activeCategory ? getLocalizedText(activeCategory.name, language) : 'Prawns'
           }
           selectedCount={sellCount}
+          selectedCountLabel={
+            sellCount !== undefined
+              ? prices.find((p) => p.count === sellCount)?.countLabel ??
+                (sellCount === 30 ? '20-30' : String(sellCount))
+              : undefined
+          }
           defaultWhatsapp={defaultWhatsapp}
         />
 
