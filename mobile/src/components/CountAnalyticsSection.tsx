@@ -1,8 +1,13 @@
-import React, { useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
   Alert,
+  Image,
+  LayoutChangeEvent,
+  Modal,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,28 +15,36 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import Svg, { Circle, Line, Polyline, Rect, Text as SvgText } from 'react-native-svg';
-import { COLORS, CURRENCY_FONT, formatINR } from '../theme';
+import Svg, {
+  Circle,
+  Defs,
+  Line,
+  LinearGradient,
+  Path,
+  Polyline,
+  Rect,
+  Stop,
+  Text as SvgText,
+} from 'react-native-svg';
+import { apiClient } from '../api/client';
+import { COLORS, CURRENCY_FONT, FONTS, formatINR, SHADOW, SHADOW_STRONG } from '../theme';
 import { AnalyticsRange, PriceAnalyticsPayload } from '../types';
+import {
+  daysAgoDMY,
+  formatChartDateDM,
+  formatDateDMY,
+  parseDMYToIso,
+  todayDMY,
+} from '../utils/dateFormat';
+import { FadeInView, TransitionView } from './Motion';
+import { PriceTrendCard } from './PriceTrendCard';
 
-const UP_COLOR = '#15803D';
+const UP_COLOR = '#16A34A';
 const DOWN_COLOR = '#DC2626';
 const FLAT_COLOR = '#0D3B66';
-const LINE_COLORS = ['#0D3B66', '#0284C7', '#06B6D4', '#0F766E', '#1D4ED8', '#0369A1'];
-const RANGE_KEYS: AnalyticsRange[] = ['10d', '7d', '1m', '1y', 'date', 'custom'];
-const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-function formatDisplayDate(iso: string): string {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
-    const [, m, d] = iso.split('-');
-    return `${d}/${m}`;
-  }
-  if (/^\d{4}-\d{2}$/.test(iso)) {
-    const [, m] = iso.split('-');
-    return MONTH_NAMES[Number(m) - 1] ?? m;
-  }
-  return iso;
-}
+const COMPARE_A_COLOR = '#0D3B66';
+const COMPARE_B_COLOR = '#0284C7';
+const PERIOD_OPTIONS: Array<'1m' | '1y'> = ['1m', '1y'];
 
 function formatDefaultCount(count: number): string {
   if (count === 30) return '20-30';
@@ -49,35 +62,57 @@ function getTrendColor(current: number, previous?: number): string {
 interface CountAnalyticsSectionProps {
   analytics: PriceAnalyticsPayload | null;
   activeRange: AnalyticsRange;
-  selectedCounts: number[];
+  selectedCount: number;
+  categoryId?: string;
+  isAdmin?: boolean;
   loading?: boolean;
   onSelectRange: (range: AnalyticsRange, customStart?: string, customEnd?: string) => void;
-  onToggleCount: (count: number) => void;
+  onSelectCount: (count: number) => void;
 }
 
 export function CountAnalyticsSection({
   analytics,
   activeRange,
-  selectedCounts,
+  selectedCount,
+  categoryId,
+  isAdmin = false,
   loading,
   onSelectRange,
-  onToggleCount,
+  onSelectCount,
 }: CountAnalyticsSectionProps) {
   const { t } = useTranslation();
+
+  // Filter bar state
+  const [periodMenuOpen, setPeriodMenuOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
   const [showCustomInputs, setShowCustomInputs] = useState(activeRange === 'custom');
   const [showDateInput, setShowDateInput] = useState(activeRange === 'date');
-  const [singleDate, setSingleDate] = useState(new Date().toISOString().slice(0, 10));
-  const [startDate, setStartDate] = useState(
-    new Date(Date.now() - 9 * 86400000).toISOString().slice(0, 10)
-  );
-  const [endDate, setEndDate] = useState(new Date().toISOString().slice(0, 10));
+  const [singleDate, setSingleDate] = useState(todayDMY());
+  const [startDate, setStartDate] = useState(daysAgoDMY(29));
+  const [endDate, setEndDate] = useState(todayDMY());
 
-  const [barFocusCount, setBarFocusCount] = useState<number>(selectedCounts[0] ?? 100);
+  // Chart interaction state
+  const [chartContainerW, setChartContainerW] = useState(320);
   const [selectedBarDate, setSelectedBarDate] = useState<string | null>(null);
   const [selectedLineDate, setSelectedLineDate] = useState<string | null>(null);
 
+  // Compare mode state
+  const [compareMode, setCompareMode] = useState<'date' | 'count'>('date');
+  const [compareBusy, setCompareBusy] = useState(false);
+  const [compareError, setCompareError] = useState('');
+  const [compareDateA, setCompareDateA] = useState(daysAgoDMY(7));
+  const [compareDateB, setCompareDateB] = useState(todayDMY());
+  const [compareDateRes, setCompareDateRes] = useState<{
+    a: PriceAnalyticsPayload;
+    b: PriceAnalyticsPayload;
+  } | null>(null);
+  const [compareCountA, setCompareCountA] = useState<number>(100);
+  const [compareCountB, setCompareCountB] = useState<number>(80);
+  const [compareCountRes, setCompareCountRes] = useState<PriceAnalyticsPayload | null>(null);
+
   const countBars = analytics?.countBars ?? [];
   const series = analytics?.lineSeries ?? [];
+
   const labelMap = new Map<number, string>();
   for (const b of countBars) {
     if (b.countLabel) labelMap.set(b.count, b.countLabel);
@@ -93,98 +128,218 @@ export function CountAnalyticsSection({
       ? [...countBars.map((b) => b.count)].sort((a, b) => b - a)
       : [100, 90, 80, 70, 60, 50, 40, 30];
 
-  const activeBarSeries =
-    series.find((s) => s.count === barFocusCount && s.points.length > 0) ||
-    series.find((s) => s.points.length > 0);
-  const dateBars = [...(activeBarSeries?.points ?? [])].reverse();
-  const activeBarCount = activeBarSeries?.count ?? availableCounts[0] ?? barFocusCount;
+  // Keep compare counts valid whenever availableCounts loads
+  useEffect(() => {
+    if (availableCounts.length > 0 && !availableCounts.includes(compareCountA)) {
+      setCompareCountA(availableCounts[0]);
+    }
+    if (availableCounts.length > 1 && !availableCounts.includes(compareCountB)) {
+      setCompareCountB(availableCounts[1]);
+    }
+  }, [availableCounts.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Single selected series for BOTH Bar and Line graphs
+  const activeSeries =
+    series.find((s) => s.count === selectedCount && s.points.length > 0) ||
+    series.find((s) => s.points.length > 0) ||
+    null;
+  const activeDisplayCount = activeSeries?.count ?? selectedCount;
+
+  const dateBars = [...(activeSeries?.points ?? [])].reverse();
+  const linePointsAsc = activeSeries?.points ?? [];
+  const linePrices = linePointsAsc.map((p) => p.price).filter((p) => p > 0);
+  const latestPrice = linePrices.length ? linePrices[linePrices.length - 1] : 0;
+  const firstPrice = linePrices.length ? linePrices[0] : 0;
+  const minPrice = linePrices.length ? Math.min(...linePrices) : 0;
+  const maxPrice = linePrices.length ? Math.max(...linePrices) : 0;
+  const periodDelta = linePrices.length > 1 ? latestPrice - firstPrice : 0;
+  const periodDeltaColor =
+    periodDelta > 0 ? UP_COLOR : periodDelta < 0 ? DOWN_COLOR : FLAT_COLOR;
+  const periodDeltaBg =
+    periodDelta > 0
+      ? COLORS.successBg
+      : periodDelta < 0
+        ? COLORS.dangerBg
+        : COLORS.neutralBg;
+  const lineTrendColor =
+    periodDelta > 0 ? UP_COLOR : periodDelta < 0 ? DOWN_COLOR : COLORS.accent;
+  const deltaBadgeLabel =
+    periodDelta > 0
+      ? `▲ +${formatINR(periodDelta)}`
+      : periodDelta < 0
+        ? `▼ -${formatINR(Math.abs(periodDelta))}`
+        : `— ${formatINR(0)}`;
 
   const windowLabel = analytics?.meta
-    ? `${formatDisplayDate(analytics.meta.startDate)} → ${formatDisplayDate(analytics.meta.endDate)}`
+    ? `${formatChartDateDM(analytics.meta.startDate)} – ${formatChartDateDM(analytics.meta.endDate)}`
     : '';
 
-  const width = 320;
-  const barHeight = 224;
-  const padLeft = 42;
-  const padRight = 16;
-  const padTop = 36;
-  const padBottom = 30;
+  const activePeriodKey: '1m' | '1y' = activeRange === '1y' ? '1y' : '1m';
+  const periodActive = !showCustomInputs && !showDateInput && !compareOpen && (activeRange === '1m' || activeRange === '1y');
+
+  const handleChartLayout = (e: LayoutChangeEvent) => {
+    const w = Math.floor(e.nativeEvent.layout.width);
+    if (w >= 220 && Math.abs(w - chartContainerW) > 2) {
+      setChartContainerW(w);
+    }
+  };
+
+  // SVG dimensions — stock-market style right-side Y-axis, clean generous padding
+  const width = Math.max(280, chartContainerW - 32);
+  const barHeight = 216;
+  const lineHeight = 212;
+  const padLeft = 10;
+  const padRight = 54;
+  const padTop = 30;
+  const padBottom = 26;
   const plotW = width - padLeft - padRight;
   const barPlotH = barHeight - padTop - padBottom;
+  const linePlotH = lineHeight - padTop - padBottom;
 
   const barPrices = dateBars.map((p) => p.price).filter((p) => p > 0);
-  const maxBarVal = barPrices.length ? Math.max(...barPrices) * 1.15 : 500;
+  const minBarBase = barPrices.length ? Math.max(0, Math.min(...barPrices) * 0.85) : 0;
+  const maxBarVal = barPrices.length ? Math.max(...barPrices) * 1.06 : 500;
+  const barRange = Math.max(1, maxBarVal - minBarBase);
   const slotW = plotW / Math.max(1, dateBars.length);
-  const barW = Math.min(24, Math.max(6, slotW * 0.65));
-  const barLabelStep = Math.max(1, Math.ceil(dateBars.length / 5));
+  const barW = Math.min(26, Math.max(4, slotW * 0.62));
+  const barLabelStep = Math.max(1, Math.ceil(dateBars.length / (width > 480 ? 6 : 4)));
 
-  const lineHeight = 210;
-  const linePlotH = lineHeight - padTop - padBottom;
-  const allLinePrices = series.flatMap((s) => s.points.map((p) => p.price));
-  const minLineVal = allLinePrices.length ? Math.min(...allLinePrices) - 10 : 100;
-  const maxLineVal = allLinePrices.length ? Math.max(...allLinePrices) + 10 : 500;
+  const priceSpread = linePrices.length ? Math.max(10, (maxPrice - minPrice) * 0.18) : 20;
+  const minLineVal = linePrices.length ? Math.max(0, minPrice - priceSpread) : 100;
+  const maxLineVal = linePrices.length ? maxPrice + priceSpread : 500;
   const lineRange = Math.max(1, maxLineVal - minLineVal);
 
-  const sampleDates = Array.from(
-    new Set(series.flatMap((s) => s.points.map((p) => p.date)))
-  ).sort();
-
+  const sampleDates = linePointsAsc.map((p) => p.date);
   const getX = (idx: number, total: number) =>
     total <= 1 ? padLeft + plotW / 2 : padLeft + (idx / (total - 1)) * plotW;
   const getY = (price: number) =>
     padTop + linePlotH - ((price - minLineVal) / lineRange) * linePlotH;
 
-  const handleRangePress = (key: AnalyticsRange) => {
-    setSelectedBarDate(null);
-    setSelectedLineDate(null);
-    if (key === 'custom') {
-      setShowCustomInputs(true);
-      setShowDateInput(false);
+  const analyticsEndpoint = isAdmin ? '/admin/analytics/price-updates' : '/prices/analytics';
+
+  const runDateCompare = async () => {
+    const isoA = parseDMYToIso(compareDateA);
+    const isoB = parseDMYToIso(compareDateB);
+    if (!isoA || !isoB) {
+      setCompareError('Use DD-MM-YYYY format for both dates (e.g. 23-12-2026).');
       return;
     }
-    if (key === 'date') {
-      setShowDateInput(true);
+    setCompareError('');
+    setCompareBusy(true);
+    try {
+      const mkParams = (d: string) => {
+        const p = new URLSearchParams({ range: 'date', date: d, counts: String(selectedCount) });
+        if (categoryId) p.set('categoryId', categoryId);
+        return p.toString();
+      };
+      const [resA, resB] = await Promise.all([
+        apiClient.get<{ data: PriceAnalyticsPayload }>(`${analyticsEndpoint}?${mkParams(isoA)}`),
+        apiClient.get<{ data: PriceAnalyticsPayload }>(`${analyticsEndpoint}?${mkParams(isoB)}`),
+      ]);
+      setCompareDateRes({ a: resA.data, b: resB.data });
+    } catch {
+      setCompareError('Could not load comparison for those dates.');
+    } finally {
+      setCompareBusy(false);
+    }
+  };
+
+  const runCountCompare = async (cA = compareCountA, cB = compareCountB) => {
+    setCompareError('');
+    setCompareBusy(true);
+    try {
+      const p = new URLSearchParams({
+        range: activePeriodKey,
+        counts: Array.from(new Set([cA, cB])).join(','),
+      });
+      if (categoryId) p.set('categoryId', categoryId);
+      const res = await apiClient.get<{ data: PriceAnalyticsPayload }>(
+        `${analyticsEndpoint}?${p.toString()}`
+      );
+      setCompareCountRes(res.data);
+    } catch {
+      setCompareError('Could not load count comparison.');
+    } finally {
+      setCompareBusy(false);
+    }
+  };
+
+  const handleToggleCompare = () => {
+    const next = !compareOpen;
+    setCompareOpen(next);
+    if (next) {
       setShowCustomInputs(false);
-      return;
+      setShowDateInput(false);
+      if (compareMode === 'count' && !compareCountRes) {
+        runCountCompare();
+      } else if (compareMode === 'date' && !compareDateRes) {
+        runDateCompare();
+      }
     }
+  };
+
+  const handlePickPeriod = (range: '1m' | '1y') => {
+    setPeriodMenuOpen(false);
+    setCompareOpen(false);
     setShowCustomInputs(false);
     setShowDateInput(false);
-    onSelectRange(key);
+    setSelectedBarDate(null);
+    setSelectedLineDate(null);
+    onSelectRange(range);
+  };
+
+  const handleOpenSearchDate = () => {
+    setCompareOpen(false);
+    setShowCustomInputs(false);
+    setShowDateInput(true);
+    setSelectedBarDate(null);
+    setSelectedLineDate(null);
+  };
+
+  const handleOpenCustom = () => {
+    setCompareOpen(false);
+    setShowDateInput(false);
+    setShowCustomInputs(true);
+    setSelectedBarDate(null);
+    setSelectedLineDate(null);
   };
 
   const handleSearchSingleDate = () => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(singleDate)) {
-      Alert.alert('Invalid Date', 'Use YYYY-MM-DD format.');
+    const iso = parseDMYToIso(singleDate);
+    if (!iso) {
+      Alert.alert('Invalid Date', 'Use DD-MM-YYYY format (e.g. 23-12-2026).');
       return;
     }
     setSelectedBarDate(null);
     setSelectedLineDate(null);
-    onSelectRange('date', singleDate, singleDate);
+    onSelectRange('date', iso, iso);
   };
 
   const handleApplyCustom = () => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
-      Alert.alert('Invalid Date', 'Use YYYY-MM-DD format.');
+    const isoStart = parseDMYToIso(startDate);
+    const isoEnd = parseDMYToIso(endDate);
+    if (!isoStart || !isoEnd) {
+      Alert.alert('Invalid Date', 'Use DD-MM-YYYY format (e.g. 01-12-2026).');
+      return;
+    }
+    if (isoStart > isoEnd) {
+      Alert.alert('Invalid Date Range', 'From date must be before or equal to To date.');
       return;
     }
     setSelectedBarDate(null);
     setSelectedLineDate(null);
-    onSelectRange('custom', startDate, endDate);
+    onSelectRange('custom', isoStart, isoEnd);
   };
 
-  const handlePickBarCount = (cnt: number) => {
-    setBarFocusCount(cnt);
+  const handlePickCount = (cnt: number) => {
     setSelectedBarDate(null);
-    if (!selectedCounts.includes(cnt)) {
-      onToggleCount(cnt);
-    }
+    setSelectedLineDate(null);
+    onSelectCount(cnt);
   };
 
   const selectedBarIdx = selectedBarDate
     ? dateBars.findIndex((d) => d.date === selectedBarDate)
-    : dateBars.length > 0
-      ? 0
-      : -1;
+    : -1;
   const selectedBarPoint = selectedBarIdx >= 0 ? dateBars[selectedBarIdx] : undefined;
   const selectedBarPrev =
     selectedBarIdx >= 0 && selectedBarIdx + 1 < dateBars.length
@@ -195,87 +350,203 @@ export function CountAnalyticsSection({
     : FLAT_COLOR;
 
   const activeLineIdx = selectedLineDate ? sampleDates.indexOf(selectedLineDate) : -1;
-  const activeLineEntries =
-    selectedLineDate && activeLineIdx >= 0
-      ? series
-          .map((s, sIdx) => {
-            const pt = s.points.find((p) => p.date === selectedLineDate);
-            if (!pt) return null;
-            return {
-              count: s.count,
-              price: pt.price,
-              color: LINE_COLORS[sIdx % LINE_COLORS.length],
-            };
-          })
-          .filter((x): x is { count: number; price: number; color: string } => Boolean(x))
-      : [];
+  const activeLinePoint =
+    activeLineIdx >= 0 ? linePointsAsc[activeLineIdx] : undefined;
+
+  // Prepare date comparison rows
+  const dateCompareRows = (() => {
+    if (!compareDateRes) return [];
+    const mapA = new Map(compareDateRes.a.countBars.map((b) => [b.count, b]));
+    const mapB = new Map(compareDateRes.b.countBars.map((b) => [b.count, b]));
+    const keys = Array.from(new Set([...mapA.keys(), ...mapB.keys()])).sort((x, y) => y - x);
+    return keys.map((k) => {
+      const a = mapA.get(k);
+      const b = mapB.get(k);
+      const priceA = a?.latestPrice ?? null;
+      const priceB = b?.latestPrice ?? null;
+      const diff = priceA !== null && priceB !== null ? priceB - priceA : null;
+      return {
+        count: k,
+        label: a?.countLabel || b?.countLabel || formatCount(k),
+        priceA,
+        priceB,
+        diff,
+      };
+    });
+  })();
+
+  // Prepare single-line SVG coordinates + gradient area path
+  const mappedLinePoints = linePointsAsc.map((pt, idx) => ({
+    ...pt,
+    cx: getX(idx, linePointsAsc.length),
+    cy: getY(pt.price),
+  }));
+  const areaPath =
+    mappedLinePoints.length > 1
+      ? `M ${mappedLinePoints[0].cx} ${padTop + linePlotH} ` +
+        mappedLinePoints.map((pt) => `L ${pt.cx} ${pt.cy}`).join(' ') +
+        ` L ${mappedLinePoints[mappedLinePoints.length - 1].cx} ${padTop + linePlotH} Z`
+      : '';
+
+  // Prepare count compare dual-line chart data
+  const cmpSeriesA =
+    compareCountRes?.lineSeries.find((s) => s.count === compareCountA) ?? null;
+  const cmpSeriesB =
+    compareCountRes?.lineSeries.find((s) => s.count === compareCountB) ?? null;
+  const cmpDates = Array.from(
+    new Set([
+      ...(cmpSeriesA?.points.map((p) => p.date) ?? []),
+      ...(cmpSeriesB?.points.map((p) => p.date) ?? []),
+    ])
+  ).sort();
+  const cmpAllPrices = [
+    ...(cmpSeriesA?.points.map((p) => p.price) ?? []),
+    ...(cmpSeriesB?.points.map((p) => p.price) ?? []),
+  ];
+  const cmpMin = cmpAllPrices.length ? Math.min(...cmpAllPrices) - 10 : 100;
+  const cmpMax = cmpAllPrices.length ? Math.max(...cmpAllPrices) + 10 : 500;
+  const cmpRange = Math.max(1, cmpMax - cmpMin);
+  const cmpH = 196;
+  const cmpPlotH = cmpH - padTop - padBottom;
+  const getCmpY = (price: number) =>
+    padTop + cmpPlotH - ((price - cmpMin) / cmpRange) * cmpPlotH;
 
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: 14 }}>
+      {/* Analytics Filter Bar Card */}
       <View style={styles.card}>
         <View style={styles.rowBetween}>
-          <Text style={styles.heading}>{t('priceAnalytics')}</Text>
-          {loading ? <ActivityIndicator size="small" color={COLORS.primary} /> : null}
+          <View style={styles.titleWithIcon}>
+            <View style={styles.titleIconBadge}>
+              <Ionicons name="analytics-outline" size={16} color={COLORS.primary} />
+            </View>
+            <View>
+              <Text style={styles.heading}>{t('priceAnalytics')}</Text>
+              {windowLabel ? <Text style={styles.metaText}>{windowLabel}</Text> : null}
+            </View>
+          </View>
+          {loading ? <ActivityIndicator size="small" color={COLORS.accent} /> : null}
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <View style={styles.pillRow}>
-            {RANGE_KEYS.map((key) => {
-              const active =
-                (activeRange === key && !showCustomInputs && !showDateInput) ||
-                (key === 'custom' && showCustomInputs) ||
-                (key === 'date' && showDateInput);
-              return (
-                <TouchableOpacity
-                  key={key}
-                  onPress={() => handleRangePress(key)}
-                  style={[styles.pill, active && styles.pillActive]}
-                >
-                  <Text style={[styles.pillText, active && styles.pillTextActive]}>
-                    {t(`range_${key}`)}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </ScrollView>
-
-        {showDateInput && (
-          <View style={styles.customRow}>
-            <TextInput
-              style={[styles.input, { flex: 1.5 }]}
-              value={singleDate}
-              onChangeText={setSingleDate}
-              placeholder="YYYY-MM-DD"
+        <View style={styles.filterRow}>
+          {/* Period Dropdown (1 Month / 1 Year) */}
+          <TouchableOpacity
+            onPress={() => setPeriodMenuOpen(true)}
+            style={[styles.filterPill, styles.dropdownPill, periodActive && styles.filterPillActive]}
+            accessibilityLabel="Select period"
+          >
+            <Ionicons
+              name="calendar-outline"
+              size={14}
+              color={periodActive ? '#FFFFFF' : COLORS.primary}
             />
-            <TouchableOpacity
-              style={[styles.applyBtn, { flex: 1, justifyContent: 'center' }]}
-              onPress={handleSearchSingleDate}
-            >
-              <Text style={styles.applyBtnText}>{t('searchDateBtn')}</Text>
-            </TouchableOpacity>
+            <Text style={[styles.filterPillText, periodActive && styles.filterPillTextActive]}>
+              {t(`range_${activePeriodKey}`)}
+            </Text>
+            <Ionicons
+              name="chevron-down"
+              size={14}
+              color={periodActive ? '#FFFFFF' : COLORS.textMuted}
+            />
+          </TouchableOpacity>
+
+          {/* Compare Button */}
+          <TouchableOpacity
+            onPress={handleToggleCompare}
+            style={[styles.filterPill, compareOpen && styles.filterPillAccent]}
+          >
+            <Ionicons
+              name="git-compare-outline"
+              size={14}
+              color={compareOpen ? '#FFFFFF' : COLORS.accent}
+            />
+            <Text style={[styles.filterPillText, compareOpen && styles.filterPillTextActive]}>
+              {t('compare')}
+            </Text>
+          </TouchableOpacity>
+
+          {/* Search Date */}
+          <TouchableOpacity
+            onPress={handleOpenSearchDate}
+            style={[styles.filterPill, showDateInput && styles.filterPillActive]}
+          >
+            <Ionicons
+              name="search-outline"
+              size={14}
+              color={showDateInput ? '#FFFFFF' : COLORS.textSecondary}
+            />
+            <Text style={[styles.filterPillText, showDateInput && styles.filterPillTextActive]}>
+              {t('range_date')}
+            </Text>
+          </TouchableOpacity>
+
+          {/* Custom Range */}
+          <TouchableOpacity
+            onPress={handleOpenCustom}
+            style={[styles.filterPill, showCustomInputs && styles.filterPillActive]}
+          >
+            <Ionicons
+              name="options-outline"
+              size={14}
+              color={showCustomInputs ? '#FFFFFF' : COLORS.textSecondary}
+            />
+            <Text style={[styles.filterPillText, showCustomInputs && styles.filterPillTextActive]}>
+              {t('range_custom')}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Search Date Input Panel */}
+        {showDateInput && (
+          <View style={styles.inputPanel}>
+            <Text style={styles.dateLabel}>{t('range_date')} (DD-MM-YYYY)</Text>
+            <View style={styles.customRow}>
+              <TextInput
+                style={[styles.input, { flex: 1.5 }]}
+                value={singleDate}
+                onChangeText={setSingleDate}
+                placeholder="DD-MM-YYYY"
+                placeholderTextColor="#64748B"
+                selectionColor={COLORS.accent}
+                cursorColor={COLORS.accent}
+                underlineColorAndroid="transparent"
+              />
+              <TouchableOpacity style={styles.applyBtn} onPress={handleSearchSingleDate}>
+                <Ionicons name="search" size={14} color="#FFFFFF" />
+                <Text style={styles.applyBtnText}>{t('searchDateBtn')}</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         )}
 
+        {/* Custom Range Input Panel */}
         {showCustomInputs && (
-          <View style={{ gap: 8, marginTop: 4 }}>
+          <View style={styles.inputPanel}>
             <View style={styles.customRow}>
               <View style={{ flex: 1, gap: 4 }}>
-                <Text style={styles.dateLabel}>{t('fromDate')}</Text>
+                <Text style={styles.dateLabel}>{t('fromDate')} (DD-MM-YYYY)</Text>
                 <TextInput
                   style={styles.input}
                   value={startDate}
                   onChangeText={setStartDate}
-                  placeholder="YYYY-MM-DD"
+                  placeholder="DD-MM-YYYY"
+                  placeholderTextColor="#64748B"
+                  selectionColor={COLORS.accent}
+                  cursorColor={COLORS.accent}
+                  underlineColorAndroid="transparent"
                 />
               </View>
               <View style={{ flex: 1, gap: 4 }}>
-                <Text style={styles.dateLabel}>{t('toDate')}</Text>
+                <Text style={styles.dateLabel}>{t('toDate')} (DD-MM-YYYY)</Text>
                 <TextInput
                   style={styles.input}
                   value={endDate}
                   onChangeText={setEndDate}
-                  placeholder="YYYY-MM-DD"
+                  placeholder="DD-MM-YYYY"
+                  placeholderTextColor="#64748B"
+                  selectionColor={COLORS.accent}
+                  cursorColor={COLORS.accent}
+                  underlineColorAndroid="transparent"
                 />
               </View>
             </View>
@@ -286,88 +557,448 @@ export function CountAnalyticsSection({
         )}
       </View>
 
-      {/* Searched Particular Date Price Summary */}
-      {analytics?.meta?.range === 'date' && analytics.meta.searchedDate && (
-        <View style={styles.card}>
-          <Text style={styles.subHeading}>
-            {t('pricesOnDate', { date: formatDisplayDate(analytics.meta.searchedDate) })}
-          </Text>
-          {analytics.meta.exactDateMatch === false && countBars[0]?.latestDate ? (
-            <Text style={{ fontSize: 12, color: COLORS.warning, fontWeight: '600' }}>
-              {t('carriedForwardNote', { date: formatDisplayDate(countBars[0].latestDate) })}
-            </Text>
-          ) : null}
-          {countBars.length === 0 ? (
-            <Text style={styles.empty}>
-              No price records on or before {formatDisplayDate(analytics.meta.searchedDate)}.
-            </Text>
-          ) : (
-            <View style={styles.pillRow}>
-              {countBars.map((b) => (
-                <View
-                  key={b.count}
-                  style={{
-                    backgroundColor: COLORS.primaryLight,
-                    paddingHorizontal: 10,
-                    paddingVertical: 6,
-                    borderRadius: 10,
-                  }}
+      {/* Period Dropdown Modal */}
+      <Modal
+        visible={periodMenuOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPeriodMenuOpen(false)}
+      >
+        <Pressable style={styles.dropdownBackdrop} onPress={() => setPeriodMenuOpen(false)}>
+          <View style={styles.dropdownSheet}>
+            <Text style={styles.dropdownTitle}>{t('selectPeriod')}</Text>
+            {PERIOD_OPTIONS.map((opt) => {
+              const selected = activePeriodKey === opt;
+              return (
+                <TouchableOpacity
+                  key={opt}
+                  onPress={() => handlePickPeriod(opt)}
+                  style={[styles.dropdownOption, selected && styles.dropdownOptionActive]}
                 >
                   <Text
-                    style={{
-                      fontSize: 13.5,
-                      fontWeight: '700',
-                      fontFamily: CURRENCY_FONT,
-                      color: COLORS.primaryDark,
-                    }}
+                    style={[
+                      styles.dropdownOptionText,
+                      selected && styles.dropdownOptionTextActive,
+                    ]}
                   >
-                    {formatCount(b.count)}c: {formatINR(b.latestPrice)}
+                    {t(`range_${opt}`)}
+                  </Text>
+                  {selected ? (
+                    <Ionicons name="checkmark-circle" size={18} color={COLORS.accent} />
+                  ) : null}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </Pressable>
+      </Modal>
+
+      {/* Compare Panel */}
+      {compareOpen && (
+        <FadeInView duration={260} offset={10}>
+        <View style={styles.card}>
+          <View style={styles.rowBetween}>
+            <Text style={styles.subHeading}>{t('compareTitle')}</Text>
+            <View style={styles.segmented}>
+              <TouchableOpacity
+                onPress={() => {
+                  setCompareMode('date');
+                  if (!compareDateRes) runDateCompare();
+                }}
+                style={[styles.segBtn, compareMode === 'date' && styles.segBtnActive]}
+              >
+                <Text style={[styles.segText, compareMode === 'date' && styles.segTextActive]}>
+                  {t('compareByDate')}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  setCompareMode('count');
+                  if (!compareCountRes) runCountCompare();
+                }}
+                style={[styles.segBtn, compareMode === 'count' && styles.segBtnActive]}
+              >
+                <Text style={[styles.segText, compareMode === 'count' && styles.segTextActive]}>
+                  {t('compareByCount')}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {compareError ? <Text style={styles.errorText}>{compareError}</Text> : null}
+
+          {compareMode === 'date' ? (
+            <View style={{ gap: 10 }}>
+              <View style={styles.customRow}>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={styles.dateLabel}>{t('dateA')} (DD-MM-YYYY)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={compareDateA}
+                    onChangeText={setCompareDateA}
+                    placeholder="DD-MM-YYYY"
+                    placeholderTextColor="#64748B"
+                    selectionColor={COLORS.accent}
+                    cursorColor={COLORS.accent}
+                    underlineColorAndroid="transparent"
+                  />
+                </View>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={styles.dateLabel}>{t('dateB')} (DD-MM-YYYY)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={compareDateB}
+                    onChangeText={setCompareDateB}
+                    placeholder="DD-MM-YYYY"
+                    placeholderTextColor="#64748B"
+                    selectionColor={COLORS.accent}
+                    cursorColor={COLORS.accent}
+                    underlineColorAndroid="transparent"
+                  />
+                </View>
+              </View>
+              <TouchableOpacity style={styles.applyBtn} onPress={runDateCompare} disabled={compareBusy}>
+                {compareBusy ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.applyBtnText}>{t('compare')}</Text>
+                )}
+              </TouchableOpacity>
+
+              {compareDateRes && (
+                <View style={styles.compareTable}>
+                  <View style={styles.compareTableHeader}>
+                    <Text style={[styles.th, { flex: 1 }]}>{t('countLabel')}</Text>
+                    <Text style={[styles.th, { flex: 1, textAlign: 'right' }]}>
+                      {compareDateRes.a.meta.searchedDate
+                        ? formatDateDMY(compareDateRes.a.meta.searchedDate)
+                        : compareDateA}
+                    </Text>
+                    <Text style={[styles.th, { flex: 1, textAlign: 'right' }]}>
+                      {compareDateRes.b.meta.searchedDate
+                        ? formatDateDMY(compareDateRes.b.meta.searchedDate)
+                        : compareDateB}
+                    </Text>
+                    <Text style={[styles.th, { flex: 0.9, textAlign: 'right' }]}>{t('diffLabel')}</Text>
+                  </View>
+                  {dateCompareRows.length === 0 ? (
+                    <Text style={styles.empty}>No price records found for these dates.</Text>
+                  ) : (
+                    dateCompareRows.map((r) => {
+                      const diffColor =
+                        r.diff === null || r.diff === 0
+                          ? COLORS.textMuted
+                          : r.diff > 0
+                            ? UP_COLOR
+                            : DOWN_COLOR;
+                      return (
+                        <View key={r.count} style={styles.compareTableRow}>
+                          <Text style={[styles.tdCount, { flex: 1 }]}>{r.label}c</Text>
+                          <Text style={[styles.tdVal, { flex: 1, textAlign: 'right' }]}>
+                            {r.priceA !== null ? formatINR(r.priceA) : '—'}
+                          </Text>
+                          <Text style={[styles.tdVal, { flex: 1, textAlign: 'right' }]}>
+                            {r.priceB !== null ? formatINR(r.priceB) : '—'}
+                          </Text>
+                          <Text style={[styles.tdDiff, { flex: 0.9, textAlign: 'right', color: diffColor }]}>
+                            {r.diff === null
+                              ? '—'
+                              : r.diff > 0
+                                ? `+${formatINR(r.diff)}`
+                                : r.diff < 0
+                                  ? `-${formatINR(Math.abs(r.diff))}`
+                                  : formatINR(0)}
+                          </Text>
+                        </View>
+                      );
+                    })
+                  )}
+                </View>
+              )}
+            </View>
+          ) : (
+            <View style={{ gap: 10 }}>
+              <View style={{ gap: 6 }}>
+                <Text style={styles.dateLabel}>{t('countA')}</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  <View style={styles.pillRow}>
+                    {availableCounts.map((cnt) => {
+                      const active = compareCountA === cnt;
+                      return (
+                        <TouchableOpacity
+                          key={`cmpA-${cnt}`}
+                          onPress={() => {
+                            setCompareCountA(cnt);
+                            runCountCompare(cnt, compareCountB);
+                          }}
+                          style={[
+                            styles.chip,
+                            active && { backgroundColor: COMPARE_A_COLOR, borderColor: COMPARE_A_COLOR },
+                          ]}
+                        >
+                          <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                            {formatCount(cnt)}c
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </ScrollView>
+              </View>
+              <View style={{ gap: 6 }}>
+                <Text style={styles.dateLabel}>{t('countB')}</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  <View style={styles.pillRow}>
+                    {availableCounts.map((cnt) => {
+                      const active = compareCountB === cnt;
+                      return (
+                        <TouchableOpacity
+                          key={`cmpB-${cnt}`}
+                          onPress={() => {
+                            setCompareCountB(cnt);
+                            runCountCompare(compareCountA, cnt);
+                          }}
+                          style={[
+                            styles.chip,
+                            active && { backgroundColor: COMPARE_B_COLOR, borderColor: COMPARE_B_COLOR },
+                          ]}
+                        >
+                          <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                            {formatCount(cnt)}c
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </ScrollView>
+              </View>
+
+              {compareBusy ? (
+                <ActivityIndicator color={COLORS.accent} style={{ paddingVertical: 14 }} />
+              ) : cmpAllPrices.length > 0 ? (
+                <>
+                  <View style={styles.cmpSummaryRow}>
+                    <View style={[styles.cmpSummaryCard, { borderLeftColor: COMPARE_A_COLOR }]}>
+                      <Text style={styles.statLabel}>{formatCount(compareCountA)}c Latest</Text>
+                      <Text style={[styles.statValue, { color: COMPARE_A_COLOR }]}>
+                        {formatINR(cmpSeriesA?.latest ?? 0)}
+                      </Text>
+                    </View>
+                    <View style={[styles.cmpSummaryCard, { borderLeftColor: COMPARE_B_COLOR }]}>
+                      <Text style={styles.statLabel}>{formatCount(compareCountB)}c Latest</Text>
+                      <Text style={[styles.statValue, { color: COMPARE_B_COLOR }]}>
+                        {formatINR(cmpSeriesB?.latest ?? 0)}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <Svg width="100%" height={cmpH} viewBox={`0 0 ${width} ${cmpH}`}>
+                    {[0, 0.5, 1].map((frac) => {
+                      const y = padTop + frac * cmpPlotH;
+                      const labelVal = Math.round(cmpMax - frac * cmpRange);
+                      return (
+                        <React.Fragment key={frac}>
+                          <Line
+                            x1={padLeft}
+                            y1={y}
+                            x2={width - padRight}
+                            y2={y}
+                            stroke="#E5EDF5"
+                            strokeWidth="1"
+                            strokeDasharray="4 4"
+                          />
+                          <SvgText
+                            x={width - padRight + 8}
+                            y={y + 3.5}
+                            fontSize="9.5"
+                            fontFamily={CURRENCY_FONT}
+                            fill={COLORS.textMuted}
+                          >
+                            {formatINR(labelVal)}
+                          </SvgText>
+                        </React.Fragment>
+                      );
+                    })}
+                    {[
+                      { s: cmpSeriesA, color: COMPARE_A_COLOR },
+                      { s: cmpSeriesB, color: COMPARE_B_COLOR },
+                    ].map(({ s, color }, i) => {
+                      if (!s || s.points.length === 0) return null;
+                      const pts = s.points.map((pt) => {
+                        const idx = cmpDates.indexOf(pt.date);
+                        return { cx: getX(Math.max(0, idx), cmpDates.length), cy: getCmpY(pt.price) };
+                      });
+                      const poly = pts.map((p) => `${p.cx},${p.cy}`).join(' ');
+                      return (
+                        <React.Fragment key={`cmp-line-${i}`}>
+                          <Polyline
+                            fill="none"
+                            stroke={color}
+                            strokeWidth="2.3"
+                            strokeLinejoin="round"
+                            strokeLinecap="round"
+                            points={poly}
+                          />
+                          {pts.map((p, k) => {
+                            const isLast = k === pts.length - 1;
+                            if (pts.length > 31) {
+                              const step = Math.ceil(pts.length / 20);
+                              if (k % step !== 0 && !isLast) return null;
+                            }
+                            return (
+                              <Circle
+                                key={`cmp-dot-${i}-${k}`}
+                                cx={p.cx}
+                                cy={p.cy}
+                                r={isLast ? 4 : pts.length > 15 ? 2.5 : 3}
+                                fill={color}
+                                stroke="#FFFFFF"
+                                strokeWidth={isLast ? 1.6 : 1.2}
+                              />
+                            );
+                          })}
+                        </React.Fragment>
+                      );
+                    })}
+                    {cmpDates.length > 0 && (
+                      <>
+                        <SvgText x={padLeft} y={cmpH - 6} fontSize="9.5" fill={COLORS.textMuted}>
+                          {formatChartDateDM(cmpDates[0])}
+                        </SvgText>
+                        {cmpDates.length > 2 && (
+                          <SvgText
+                            x={padLeft + plotW / 2}
+                            y={cmpH - 6}
+                            fontSize="9.5"
+                            fill={COLORS.textMuted}
+                            textAnchor="middle"
+                          >
+                            {formatChartDateDM(cmpDates[Math.floor(cmpDates.length / 2)])}
+                          </SvgText>
+                        )}
+                        {cmpDates.length > 1 && (
+                          <SvgText
+                            x={width - padRight}
+                            y={cmpH - 6}
+                            fontSize="9.5"
+                            fill={COLORS.textMuted}
+                            textAnchor="end"
+                          >
+                            {formatChartDateDM(cmpDates[cmpDates.length - 1])}
+                          </SvgText>
+                        )}
+                      </>
+                    )}
+                  </Svg>
+                </>
+              ) : (
+                <Text style={styles.empty}>No comparison data for this period.</Text>
+              )}
+            </View>
+          )}
+        </View>
+        </FadeInView>
+      )}
+
+      {/* Searched Particular Date — SAME rate card table layout as Live Rates above */}
+      {analytics?.meta?.range === 'date' && analytics.meta.searchedDate && (
+        <View style={styles.rateCard}>
+          <View style={styles.rateCardHeader}>
+            <View style={{ flex: 1, paddingRight: 8 }}>
+              <Text style={styles.rateCardTitle}>
+                {t('pricesOnDate', { date: formatDateDMY(analytics.meta.searchedDate) })}
+              </Text>
+            </View>
+            <View style={styles.brandRow}>
+              <Image source={require('../../assets/logo.jpg')} style={styles.brandLogo} />
+              <Text style={styles.brandTag}>{t('appName')}</Text>
+            </View>
+          </View>
+
+          {analytics.meta.exactDateMatch === false && countBars[0]?.latestDate ? (
+            <View style={styles.carryBanner}>
+              <Ionicons name="information-circle-outline" size={15} color={COLORS.warning} />
+              <Text style={styles.carryText}>
+                {t('carriedForwardNote', { date: formatDateDMY(countBars[0].latestDate) })}
+              </Text>
+            </View>
+          ) : null}
+
+          <View style={styles.tableHeader}>
+            <Text style={[styles.th, { flex: 1.2 }]}>{t('countLabel')}</Text>
+            <Text style={[styles.th, { flex: 1, textAlign: 'right' }]}>{t('priceLabel')}</Text>
+            <Text style={[styles.th, { flex: 0.9, textAlign: 'right' }]}>{t('dateColumn')}</Text>
+          </View>
+
+          {countBars.length === 0 ? (
+            <Text style={styles.empty}>
+              No price records on or before {formatDateDMY(analytics.meta.searchedDate)}.
+            </Text>
+          ) : (
+            [...countBars]
+              .sort((a, b) => b.count - a.count)
+              .map((b, idx, arr) => (
+                <View
+                  key={b.count}
+                  style={[
+                    styles.tableRow,
+                    idx === arr.length - 1 && { borderBottomWidth: 0 },
+                  ]}
+                >
+                  <Text style={[styles.tdCount, { flex: 1.2 }]} numberOfLines={1}>
+                    {formatCount(b.count)} Count
+                  </Text>
+                  <Text style={[styles.tdPrice, { flex: 1, textAlign: 'right' }]}>
+                    {formatINR(b.latestPrice)}
+                  </Text>
+                  <Text style={[styles.tdDate, { flex: 0.9, textAlign: 'right' }]}>
+                    {formatDateDMY(b.latestDate)}
                   </Text>
                 </View>
-              ))}
-            </View>
+              ))
           )}
         </View>
       )}
 
-      {/* First: Bar Graph (Date-Wise Prices for Selected Count) */}
-      <View style={styles.card}>
-        <View style={styles.rowBetween}>
-          <Text style={styles.subHeading}>
-            {t('barGraphTitle')} ({formatCount(activeBarCount)}c)
-          </Text>
-          {selectedBarPoint ? (
-            <Text
-              style={{
-                fontSize: 14,
-                fontWeight: '700',
-                fontFamily: CURRENCY_FONT,
-                color: selectedBarColor,
-                backgroundColor: COLORS.primaryLight,
-                paddingHorizontal: 8,
-                paddingVertical: 3,
-                borderRadius: 8,
-              }}
-            >
-              {formatDisplayDate(selectedBarPoint.date)}: {formatINR(selectedBarPoint.price)}
+      {/* Stock-Style Bar Graph (Date-Wise Prices for Selected Count) */}
+      <View style={styles.card} onLayout={handleChartLayout}>
+        <View style={styles.tickerHeader}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.tickerLabel}>
+              {formatCount(activeDisplayCount)} Count · {t('barGraphTitle')}
             </Text>
-          ) : null}
+            <View style={styles.tickerPriceRow}>
+              <Text style={styles.tickerPrice}>
+                {selectedBarPoint ? formatINR(selectedBarPoint.price) : formatINR(latestPrice)}
+              </Text>
+              {selectedBarPoint ? (
+                <View style={styles.activeBadge}>
+                  <Text style={[styles.activeBadgeText, { color: selectedBarColor }]}>
+                    {formatChartDateDM(selectedBarPoint.date)}
+                  </Text>
+                </View>
+              ) : (
+                <View style={[styles.deltaChip, { backgroundColor: periodDeltaBg }]}>
+                  <Text style={[styles.deltaChipText, { color: periodDeltaColor }]}>
+                    {deltaBadgeLabel}
+                  </Text>
+                </View>
+              )}
+            </View>
+          </View>
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           <View style={styles.pillRow}>
             {availableCounts.map((cnt) => {
-              const active = activeBarCount === cnt;
+              const active = activeDisplayCount === cnt;
               return (
                 <TouchableOpacity
                   key={cnt}
-                  onPress={() => handlePickBarCount(cnt)}
-                  style={[
-                    styles.pill,
-                    active && { backgroundColor: COLORS.accent, borderColor: COLORS.accent },
-                  ]}
+                  onPress={() => handlePickCount(cnt)}
+                  style={[styles.chip, active && styles.chipAccentActive]}
                 >
-                  <Text style={[styles.pillText, active && styles.pillTextActive]}>
+                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
                     {formatCount(cnt)}c
                   </Text>
                 </TouchableOpacity>
@@ -379,14 +1010,29 @@ export function CountAnalyticsSection({
         {dateBars.length === 0 ? (
           <Text style={styles.empty}>No date-wise price records in this period.</Text>
         ) : (
+          <TransitionView triggerKey={`bar-${activeDisplayCount}-${activeRange}-${dateBars.length}`}>
           <Svg width="100%" height={barHeight} viewBox={`0 0 ${width} ${barHeight}`}>
             {[0, 0.5, 1].map((frac) => {
               const y = padTop + frac * barPlotH;
-              const labelVal = Math.round(maxBarVal * (1 - frac));
+              const labelVal = Math.round(maxBarVal - frac * barRange);
               return (
                 <React.Fragment key={frac}>
-                  <Line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#CBE7F5" />
-                  <SvgText x={2} y={y + 4} fontSize="8.5" fontFamily={CURRENCY_FONT} fill="#476682">
+                  <Line
+                    x1={padLeft}
+                    y1={y}
+                    x2={width - padRight}
+                    y2={y}
+                    stroke="#E5EDF5"
+                    strokeWidth="1"
+                    strokeDasharray={frac === 1 ? undefined : '4 4'}
+                  />
+                  <SvgText
+                    x={width - padRight + 8}
+                    y={y + 3.5}
+                    fontSize="9.5"
+                    fontFamily={CURRENCY_FONT}
+                    fill={COLORS.textMuted}
+                  >
                     {formatINR(labelVal)}
                   </SvgText>
                 </React.Fragment>
@@ -396,13 +1042,20 @@ export function CountAnalyticsSection({
             {dateBars.map((pt, idx) => {
               const slotX = padLeft + idx * slotW;
               const x = slotX + (slotW - barW) / 2;
-              const h = maxBarVal > 0 ? Math.max(2, (pt.price / maxBarVal) * barPlotH) : 2;
+              const h = Math.max(4, ((pt.price - minBarBase) / barRange) * barPlotH);
               const y = padTop + barPlotH - h;
               const isSelected = selectedBarPoint?.date === pt.date;
               const showTick = idx % barLabelStep === 0 || idx === dateBars.length - 1;
-              const dateLabel = formatDisplayDate(pt.date);
               const prevPrice = idx + 1 < dateBars.length ? dateBars[idx + 1].price : undefined;
               const barColor = getTrendColor(pt.price, prevPrice);
+              const priceLabelStep =
+                dateBars.length <= (width > 480 ? 12 : 8)
+                  ? 1
+                  : Math.ceil(dateBars.length / (width > 480 ? 10 : 6));
+              const showPriceLabel =
+                !selectedBarDate
+                  ? idx % priceLabelStep === 0 || idx === 0
+                  : isSelected;
               return (
                 <React.Fragment key={pt.date}>
                   <Rect
@@ -411,7 +1064,7 @@ export function CountAnalyticsSection({
                     width={slotW}
                     height={barHeight}
                     fill="transparent"
-                    onPress={() => setSelectedBarDate(pt.date)}
+                    onPress={() => setSelectedBarDate((prev) => (prev === pt.date ? null : pt.date))}
                   />
                   <Rect
                     x={x}
@@ -420,18 +1073,17 @@ export function CountAnalyticsSection({
                     height={h}
                     rx={3}
                     fill={barColor}
-                    stroke={isSelected ? '#082744' : 'none'}
-                    strokeWidth={isSelected ? 1.8 : 0}
-                    onPress={() => setSelectedBarDate(pt.date)}
+                    opacity={selectedBarDate ? (isSelected ? 1 : 0.28) : 0.88}
+                    onPress={() => setSelectedBarDate((prev) => (prev === pt.date ? null : pt.date))}
                   />
-                  {dateBars.length <= 12 && (
+                  {showPriceLabel && !isSelected && (
                     <SvgText
                       x={x + barW / 2}
-                      y={Math.max(15, y - 6)}
-                      fontSize={dateBars.length <= 8 ? '9.5' : '8'}
+                      y={Math.max(12, y - 5)}
+                      fontSize="8"
                       fontWeight="700"
                       fontFamily={CURRENCY_FONT}
-                      fill={barColor}
+                      fill={COLORS.textSecondary}
                       textAnchor="middle"
                     >
                       {formatINR(pt.price)}
@@ -440,227 +1092,255 @@ export function CountAnalyticsSection({
                   {showTick && (
                     <SvgText
                       x={x + barW / 2}
-                      y={barHeight - 8}
-                      fontSize="8"
-                      fontWeight="bold"
-                      fill={isSelected ? barColor : '#476682'}
+                      y={barHeight - 6}
+                      fontSize="9"
+                      fontWeight={isSelected ? '700' : '500'}
+                      fill={isSelected ? COLORS.primaryDark : COLORS.textMuted}
                       textAnchor="middle"
                     >
-                      {dateLabel}
+                      {formatChartDateDM(pt.date)}
                     </SvgText>
                   )}
                 </React.Fragment>
               );
             })}
 
-            {selectedBarPoint && selectedBarIdx >= 0 && selectedBarDate ? (
-              (() => {
-                const centerX = padLeft + selectedBarIdx * slotW + slotW / 2;
-                const tipW = 108;
-                const tipH = 22;
-                const tipX = Math.max(padLeft, Math.min(width - padRight - tipW, centerX - tipW / 2));
-                const tipY = 3;
-                return (
-                  <>
-                    <Rect
-                      x={tipX}
-                      y={tipY}
-                      width={tipW}
-                      height={tipH}
-                      rx={7}
-                      fill="#FFFFFF"
-                      stroke="#0284C7"
-                      strokeWidth="1.4"
-                    />
-                    <SvgText
-                      x={tipX + tipW / 2}
-                      y={tipY + 14.5}
-                      fontSize="10"
-                      fontWeight="700"
-                      fontFamily={CURRENCY_FONT}
-                      fill="#082744"
-                      textAnchor="middle"
-                    >
-                      {formatDisplayDate(selectedBarPoint.date)} · {formatINR(selectedBarPoint.price)}
-                    </SvgText>
-                  </>
-                );
-              })()
-            ) : null}
+            {selectedBarPoint && selectedBarIdx >= 0 && selectedBarDate ? (() => {
+              const centerX = padLeft + selectedBarIdx * slotW + slotW / 2;
+              const tipW = 112;
+              const tipH = 22;
+              const tipX = Math.max(padLeft, Math.min(width - padRight - tipW, centerX - tipW / 2));
+              return (
+                <>
+                  <Rect x={tipX} y={1} width={tipW} height={tipH} rx={6} fill={COLORS.primaryDark} />
+                  <SvgText
+                    x={tipX + tipW / 2}
+                    y={15.5}
+                    fontSize="9.5"
+                    fontWeight="700"
+                    fontFamily={CURRENCY_FONT}
+                    fill="#FFFFFF"
+                    textAnchor="middle"
+                  >
+                    {formatChartDateDM(selectedBarPoint.date)} · {formatINR(selectedBarPoint.price)}
+                  </SvgText>
+                </>
+              );
+            })() : null}
           </Svg>
+          </TransitionView>
         )}
       </View>
 
-      {/* Below Bar Graph: Line Graph (Date-Wise Price Trend) */}
+      {/* Stock-Style Line Graph — SINGLE-SELECT */}
       <View style={styles.card}>
-        <View style={styles.rowBetween}>
-          <Text style={[styles.subHeading, { flexShrink: 1 }]}>
-            {t('lineGraphTitle')} {windowLabel ? `(${windowLabel})` : ''}
-          </Text>
-          {selectedLineDate && activeLineEntries.length > 0 ? (
-            <Text
-              style={{
-                fontSize: 12.5,
-                fontWeight: '700',
-                fontFamily: CURRENCY_FONT,
-                color: COLORS.primaryDark,
-                backgroundColor: COLORS.primaryLight,
-                paddingHorizontal: 8,
-                paddingVertical: 3,
-                borderRadius: 8,
-                flexShrink: 1,
-              }}
-            >
-              {formatDisplayDate(selectedLineDate)}:{' '}
-              {activeLineEntries.map((e) => `${formatCount(e.count)}c ${formatINR(e.price)}`).join(' · ')}
+        <View style={styles.tickerHeader}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.tickerLabel}>
+              {formatCount(activeDisplayCount)} Count · {t('lineGraphTitle')}
             </Text>
+            <View style={styles.tickerPriceRow}>
+              <Text style={styles.tickerPrice}>
+                {activeLinePoint ? formatINR(activeLinePoint.price) : formatINR(latestPrice)}
+              </Text>
+              {activeLinePoint ? (
+                <View style={styles.activeBadge}>
+                  <Text style={[styles.activeBadgeText, { color: COLORS.primaryDark }]}>
+                    {formatChartDateDM(activeLinePoint.date)}
+                  </Text>
+                </View>
+              ) : (
+                <View style={[styles.deltaChip, { backgroundColor: periodDeltaBg }]}>
+                  <Text style={[styles.deltaChipText, { color: periodDeltaColor }]}>
+                    {deltaBadgeLabel}
+                  </Text>
+                </View>
+              )}
+            </View>
+          </View>
+          {linePrices.length > 0 ? (
+            <View style={styles.rangeMiniBox}>
+              <Text style={styles.rangeMiniText}>
+                H <Text style={{ color: UP_COLOR, fontFamily: CURRENCY_FONT }}>{formatINR(maxPrice)}</Text>
+              </Text>
+              <Text style={styles.rangeMiniText}>
+                L <Text style={{ color: DOWN_COLOR, fontFamily: CURRENCY_FONT }}>{formatINR(minPrice)}</Text>
+              </Text>
+            </View>
           ) : null}
         </View>
 
-        <View style={styles.pillRow}>
-          {availableCounts.map((cnt) => {
-            const active = selectedCounts.includes(cnt);
-            return (
-              <TouchableOpacity
-                key={cnt}
-                onPress={() => onToggleCount(cnt)}
-                style={[styles.pill, active && styles.pillActive]}
-              >
-                <Text style={[styles.pillText, active && styles.pillTextActive]}>
-                  {formatCount(cnt)}c
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <View style={styles.pillRow}>
+            {availableCounts.map((cnt) => {
+              const active = activeDisplayCount === cnt;
+              return (
+                <TouchableOpacity
+                  key={`line-${cnt}`}
+                  onPress={() => handlePickCount(cnt)}
+                  style={[styles.chip, active && styles.chipPrimaryActive]}
+                >
+                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                    {formatCount(cnt)}c
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </ScrollView>
 
-        {allLinePrices.length === 0 ? (
-          <Text style={styles.empty}>No trend data for selected counts.</Text>
+        {linePrices.length === 0 ? (
+          <Text style={styles.empty}>No trend data for selected count.</Text>
         ) : (
-          <>
+          <TransitionView triggerKey={`line-${activeDisplayCount}-${activeRange}-${linePrices.length}`}>
             <Svg width="100%" height={lineHeight} viewBox={`0 0 ${width} ${lineHeight}`}>
+              <Defs>
+                <LinearGradient id="stockAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0" stopColor={lineTrendColor} stopOpacity="0.22" />
+                  <Stop offset="1" stopColor={lineTrendColor} stopOpacity="0.01" />
+                </LinearGradient>
+              </Defs>
+
               {[0, 0.5, 1].map((frac) => {
                 const y = padTop + frac * linePlotH;
                 const labelVal = Math.round(maxLineVal - frac * lineRange);
                 return (
                   <React.Fragment key={frac}>
-                    <Line x1={padLeft} y1={y} x2={width - padRight} y2={y} stroke="#CBE7F5" />
-                    <SvgText x={2} y={y + 4} fontSize="8.5" fontFamily={CURRENCY_FONT} fill="#476682">
+                    <Line
+                      x1={padLeft}
+                      y1={y}
+                      x2={width - padRight}
+                      y2={y}
+                      stroke="#E5EDF5"
+                      strokeWidth="1"
+                      strokeDasharray={frac === 1 ? undefined : '4 4'}
+                    />
+                    <SvgText
+                      x={width - padRight + 8}
+                      y={y + 3.5}
+                      fontSize="9.5"
+                      fontFamily={CURRENCY_FONT}
+                      fill={COLORS.textMuted}
+                    >
                       {formatINR(labelVal)}
                     </SvgText>
                   </React.Fragment>
                 );
               })}
 
-              {activeLineIdx >= 0 && (
-                <Line
-                  x1={getX(activeLineIdx, sampleDates.length)}
-                  y1={padTop}
-                  x2={getX(activeLineIdx, sampleDates.length)}
-                  y2={padTop + linePlotH}
-                  stroke="#38BDF8"
-                  strokeWidth="1.5"
-                  strokeDasharray="3 3"
+              {areaPath ? <Path d={areaPath} fill="url(#stockAreaGrad)" /> : null}
+
+              {mappedLinePoints.length > 1 && (
+                <Polyline
+                  fill="none"
+                  stroke={lineTrendColor}
+                  strokeWidth="2.4"
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  points={mappedLinePoints.map((p) => `${p.cx},${p.cy}`).join(' ')}
                 />
               )}
 
-              {series.map((s, sIdx) => {
-                if (s.points.length === 0) return null;
-                const baseColor = LINE_COLORS[sIdx % LINE_COLORS.length];
-                const singleSeriesMode = series.filter((x) => x.points.length > 0).length === 1;
-                const mappedPoints = s.points.map((pt) => {
-                  const dateIdx = sampleDates.indexOf(pt.date);
-                  const xIdx = dateIdx >= 0 ? dateIdx : 0;
-                  return { ...pt, cx: getX(xIdx, sampleDates.length), cy: getY(pt.price) };
-                });
-                const poly = mappedPoints.map((pt) => `${pt.cx},${pt.cy}`).join(' ');
+              {/* Crisp dotted data points along the line */}
+              {mappedLinePoints.map((pt, idx) => {
+                const isLast = idx === mappedLinePoints.length - 1;
+                const isActive = pt.date === selectedLineDate;
+                if (isActive) return null;
+                if (mappedLinePoints.length > 31) {
+                  const step = Math.ceil(mappedLinePoints.length / 20);
+                  if (idx % step !== 0 && !isLast) return null;
+                }
+                if (isLast && !selectedLineDate) {
+                  return (
+                    <React.Fragment key={`dot-${pt.date}`}>
+                      <Circle cx={pt.cx} cy={pt.cy} r={7.5} fill={lineTrendColor} opacity={0.18} />
+                      <Circle
+                        cx={pt.cx}
+                        cy={pt.cy}
+                        r={4.2}
+                        fill={lineTrendColor}
+                        stroke="#FFFFFF"
+                        strokeWidth={1.8}
+                      />
+                    </React.Fragment>
+                  );
+                }
                 return (
-                  <React.Fragment key={s.count}>
-                    {singleSeriesMode && mappedPoints.length > 1 ? (
-                      mappedPoints.slice(1).map((pt, idx) => {
-                        const prev = mappedPoints[idx];
-                        const segColor =
-                          pt.price > prev.price
-                            ? UP_COLOR
-                            : pt.price < prev.price
-                              ? DOWN_COLOR
-                              : FLAT_COLOR;
-                        return (
-                          <Line
-                            key={`${s.count}-seg-${pt.date}`}
-                            x1={prev.cx}
-                            y1={prev.cy}
-                            x2={pt.cx}
-                            y2={pt.cy}
-                            stroke={segColor}
-                            strokeWidth="2.5"
-                          />
-                        );
-                      })
-                    ) : (
-                      <Polyline fill="none" stroke={baseColor} strokeWidth="2.3" points={poly} />
-                    )}
-                    {mappedPoints.map((pt, idx) => {
-                      const prev = idx > 0 ? mappedPoints[idx - 1].price : undefined;
-                      const dotColor =
-                        prev === undefined
-                          ? baseColor
-                          : pt.price > prev
-                            ? UP_COLOR
-                            : pt.price < prev
-                              ? DOWN_COLOR
-                              : baseColor;
-                      const isActive = pt.date === selectedLineDate;
-                      if (!isActive && mappedPoints.length > 31) return null;
-                      return (
-                        <Circle
-                          key={`${s.count}-${pt.date}`}
-                          cx={pt.cx}
-                          cy={pt.cy}
-                          r={isActive ? 5 : 2.9}
-                          fill={dotColor}
-                          stroke={isActive ? '#FFFFFF' : 'none'}
-                          strokeWidth={isActive ? 1.5 : 0}
-                        />
-                      );
-                    })}
-                  </React.Fragment>
+                  <Circle
+                    key={`dot-${pt.date}`}
+                    cx={pt.cx}
+                    cy={pt.cy}
+                    r={mappedLinePoints.length > 15 ? 2.8 : 3.4}
+                    fill={lineTrendColor}
+                    stroke="#FFFFFF"
+                    strokeWidth={1.4}
+                  />
                 );
               })}
 
+              {/* Crosshair on tap */}
+              {activeLineIdx >= 0 && activeLinePoint && (
+                <>
+                  <Line
+                    x1={getX(activeLineIdx, sampleDates.length)}
+                    y1={padTop}
+                    x2={getX(activeLineIdx, sampleDates.length)}
+                    y2={padTop + linePlotH}
+                    stroke={lineTrendColor}
+                    strokeWidth="1.2"
+                    strokeDasharray="3 3"
+                  />
+                  <Circle
+                    cx={getX(activeLineIdx, sampleDates.length)}
+                    cy={getY(activeLinePoint.price)}
+                    r={6.5}
+                    fill={lineTrendColor}
+                    opacity={0.2}
+                  />
+                  <Circle
+                    cx={getX(activeLineIdx, sampleDates.length)}
+                    cy={getY(activeLinePoint.price)}
+                    r={4}
+                    fill={lineTrendColor}
+                    stroke="#FFFFFF"
+                    strokeWidth={1.8}
+                  />
+                </>
+              )}
+
               {sampleDates.length > 0 && (
                 <>
-                  <SvgText x={padLeft} y={lineHeight - 6} fontSize="8.5" fill="#476682">
-                    {formatDisplayDate(sampleDates[0])}
+                  <SvgText x={padLeft} y={lineHeight - 6} fontSize="9.5" fill={COLORS.textMuted}>
+                    {formatChartDateDM(sampleDates[0])}
                   </SvgText>
                   {sampleDates.length > 2 && (
                     <SvgText
                       x={padLeft + plotW / 2}
                       y={lineHeight - 6}
-                      fontSize="8.5"
-                      fill="#476682"
+                      fontSize="9.5"
+                      fill={COLORS.textMuted}
                       textAnchor="middle"
                     >
-                      {formatDisplayDate(sampleDates[Math.floor(sampleDates.length / 2)])}
+                      {formatChartDateDM(sampleDates[Math.floor(sampleDates.length / 2)])}
                     </SvgText>
                   )}
                   {sampleDates.length > 1 && (
                     <SvgText
                       x={width - padRight}
                       y={lineHeight - 6}
-                      fontSize="8.5"
-                      fill="#476682"
+                      fontSize="9.5"
+                      fill={COLORS.textMuted}
                       textAnchor="end"
                     >
-                      {formatDisplayDate(sampleDates[sampleDates.length - 1])}
+                      {formatChartDateDM(sampleDates[sampleDates.length - 1])}
                     </SvgText>
                   )}
                 </>
               )}
 
-              {/* Full-width touch columns across the entire line graph */}
+              {/* Full-width touch columns */}
               {sampleDates.map((d, idx) => {
-                const slotWidth = width / Math.max(1, sampleDates.length);
+                const colSlot = width / Math.max(1, sampleDates.length);
                 const xStart =
                   sampleDates.length <= 1
                     ? 0
@@ -673,7 +1353,7 @@ export function CountAnalyticsSection({
                     : idx === sampleDates.length - 1
                       ? width
                       : (getX(idx, sampleDates.length) + getX(idx + 1, sampleDates.length)) / 2;
-                const colWidth = Math.max(slotWidth * 0.5, xEnd - xStart);
+                const colWidth = Math.max(colSlot * 0.5, xEnd - xStart);
                 return (
                   <Rect
                     key={`hit-${d}`}
@@ -687,82 +1367,44 @@ export function CountAnalyticsSection({
                 );
               })}
 
-              {activeLineIdx >= 0 && activeLineEntries.length > 0 && selectedLineDate && (
-                (() => {
-                  const pointX = getX(activeLineIdx, sampleDates.length);
-                  const tipW = 124;
-                  const tipH = 22 + activeLineEntries.length * 16;
-                  const tipX =
-                    pointX + 8 + tipW <= width - 4
-                      ? pointX + 8
-                      : Math.max(padLeft, pointX - tipW - 8);
-                  const tipY = 6;
-                  return (
-                    <>
-                      <Rect
-                        x={tipX}
-                        y={tipY}
-                        width={tipW}
-                        height={tipH}
-                        rx={8}
-                        fill="#FFFFFF"
-                        stroke="#0284C7"
-                        strokeWidth="1.4"
-                      />
-                      <SvgText
-                        x={tipX + 8}
-                        y={tipY + 13}
-                        fontSize="9"
-                        fontWeight="bold"
-                        fill="#476682"
-                      >
-                        {formatDisplayDate(selectedLineDate)}
-                      </SvgText>
-                      {activeLineEntries.map((entry, i) => (
-                        <SvgText
-                          key={entry.count}
-                          x={tipX + 8}
-                          y={tipY + 29 + i * 15}
-                          fontSize="11"
-                          fontWeight="700"
-                          fontFamily={CURRENCY_FONT}
-                          fill={entry.color}
-                        >
-                          {formatCount(entry.count)}c: {formatINR(entry.price)}
-                        </SvgText>
-                      ))}
-                    </>
-                  );
-                })()
-              )}
-            </Svg>
-
-            <View style={styles.legendWrap}>
-              {series.map((s, idx) => {
-                const firstPrice = s.points[0]?.price;
-                const color = getTrendColor(s.latest, firstPrice);
-                return (
-                  <View key={s.count} style={styles.legendItem}>
-                    <View
-                      style={[
-                        styles.dot,
-                        { backgroundColor: LINE_COLORS[idx % LINE_COLORS.length] },
-                      ]}
-                    />
-                    <Text style={[styles.legendText, { fontFamily: CURRENCY_FONT }]}>
-                      {formatCount(s.count)}c:{' '}
-                      <Text style={{ color, fontWeight: '700', fontSize: 14, fontFamily: CURRENCY_FONT }}>
-                        {formatINR(s.latest)}
-                      </Text>{' '}
-                      ({formatINR(s.min)}–{formatINR(s.max)})
-                    </Text>
-                  </View>
+              {activeLineIdx >= 0 && activeLinePoint && selectedLineDate ? (() => {
+                const pointX = getX(activeLineIdx, sampleDates.length);
+                const tipW = 114;
+                const tipH = 22;
+                const tipX = Math.max(
+                  padLeft,
+                  Math.min(width - padRight - tipW, pointX - tipW / 2)
                 );
-              })}
-            </View>
-          </>
+                return (
+                  <>
+                    <Rect x={tipX} y={1} width={tipW} height={tipH} rx={6} fill={COLORS.primaryDark} />
+                    <SvgText
+                      x={tipX + tipW / 2}
+                      y={15.5}
+                      fontSize="9.5"
+                      fontWeight="700"
+                      fontFamily={CURRENCY_FONT}
+                      fill="#FFFFFF"
+                      textAnchor="middle"
+                    >
+                      {formatChartDateDM(selectedLineDate)} · {formatINR(activeLinePoint.price)}
+                    </SvgText>
+                  </>
+                );
+              })() : null}
+            </Svg>
+          </TransitionView>
         )}
       </View>
+
+      {/* Price Trend Comparison Card (10d / 15d / 1m / 6m / 1y dropdown) */}
+      <PriceTrendCard
+        availableCounts={availableCounts}
+        formatCount={formatCount}
+        initialCount={activeDisplayCount}
+        categoryId={categoryId}
+        isAdmin={isAdmin}
+      />
     </View>
   );
 }
@@ -770,54 +1412,481 @@ export function CountAnalyticsSection({
 const styles = StyleSheet.create({
   card: {
     backgroundColor: COLORS.card,
-    borderRadius: 14,
-    padding: 14,
+    borderRadius: 18,
+    padding: 16,
     borderWidth: 1,
     borderColor: COLORS.border,
-    gap: 8,
+    gap: 12,
+    ...SHADOW,
   },
   rowBetween: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 6,
+    gap: 8,
   },
-  heading: { fontSize: 16, fontWeight: '700', color: COLORS.text, flexShrink: 1 },
-  subHeading: { fontSize: 14.5, fontWeight: '700', color: COLORS.text, flexShrink: 1 },
-  dateLabel: { fontSize: 11.5, fontWeight: '700', color: COLORS.textMuted },
-  pillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  pill: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 14,
+  titleWithIcon: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  titleIconBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heading: {
+    fontSize: 16.5,
+    fontFamily: FONTS.extraBold,
+    color: COLORS.text,
+    letterSpacing: -0.2,
+  },
+  subHeading: {
+    fontSize: 15.5,
+    fontFamily: FONTS.bold,
+    color: COLORS.text,
+    letterSpacing: -0.15,
+  },
+  metaText: {
+    fontSize: 12,
+    fontFamily: FONTS.medium,
+    color: COLORS.textMuted,
+    marginTop: 1,
+  },
+  filterRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  filterPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  pillActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
-  pillText: { fontSize: 12, fontWeight: '600', color: COLORS.text },
-  pillTextActive: { color: '#FFFFFF' },
-  customRow: { flexDirection: 'row', gap: 8 },
+  dropdownPill: {
+    paddingHorizontal: 13,
+  },
+  filterPillActive: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  filterPillAccent: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  filterPillText: {
+    fontSize: 12.5,
+    fontFamily: FONTS.bold,
+    color: COLORS.textSecondary,
+  },
+  filterPillTextActive: {
+    color: '#FFFFFF',
+  },
+  inputPanel: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: COLORS.divider,
+    gap: 8,
+  },
+  dateLabel: {
+    fontSize: 11.5,
+    fontFamily: FONTS.bold,
+    color: COLORS.textSecondary,
+    letterSpacing: 0.2,
+  },
+  customRow: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+  },
   input: {
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    fontSize: 13,
-    backgroundColor: COLORS.surface,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    fontSize: 13.5,
+    fontWeight: '500',
+    color: COLORS.text,
+    backgroundColor: '#FFFFFF',
   },
   applyBtn: {
+    flexDirection: 'row',
+    gap: 6,
     backgroundColor: COLORS.primary,
-    paddingVertical: 9,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
     borderRadius: 10,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  applyBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 13 },
-  empty: { fontSize: 13, color: COLORS.textMuted, textAlign: 'center', paddingVertical: 14 },
-  legendWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1, maxWidth: '100%' },
-  dot: { width: 9, height: 9, borderRadius: 4.5 },
-  legendText: { fontSize: 12, fontWeight: '600', color: COLORS.text, flexShrink: 1 },
+  applyBtnText: {
+    color: '#FFFFFF',
+    fontFamily: FONTS.bold,
+    fontSize: 13,
+  },
+  dropdownBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(8, 39, 68, 0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  dropdownSheet: {
+    width: '100%',
+    maxWidth: 300,
+    backgroundColor: COLORS.card,
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    gap: 6,
+    ...SHADOW_STRONG,
+  },
+  dropdownTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: COLORS.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  dropdownOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: COLORS.surface,
+  },
+  dropdownOptionActive: {
+    backgroundColor: COLORS.primaryLight,
+    borderWidth: 1,
+    borderColor: COLORS.goldSoft,
+  },
+  dropdownOptionText: {
+    fontSize: 14.5,
+    fontWeight: '600',
+    color: COLORS.text,
+  },
+  dropdownOptionTextActive: {
+    color: COLORS.primaryDark,
+    fontWeight: '800',
+  },
+  segmented: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.neutralBg,
+    borderRadius: 10,
+    padding: 3,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  segBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  segBtnActive: {
+    backgroundColor: COLORS.primary,
+  },
+  segText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+  },
+  segTextActive: {
+    color: '#FFFFFF',
+  },
+  errorText: {
+    fontSize: 12.5,
+    color: COLORS.danger,
+    fontWeight: '600',
+    backgroundColor: COLORS.dangerBg,
+    padding: 8,
+    borderRadius: 8,
+  },
+  compareTable: {
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: '#FFFFFF',
+  },
+  compareTableHeader: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.surface,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  compareTableRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.divider,
+  },
+  tdVal: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    fontFamily: CURRENCY_FONT,
+    color: COLORS.text,
+  },
+  tdDiff: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    fontFamily: CURRENCY_FONT,
+  },
+  cmpSummaryRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  cmpSummaryCard: {
+    flex: 1,
+    backgroundColor: COLORS.surface,
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: COLORS.divider,
+    borderLeftWidth: 4,
+    gap: 2,
+  },
+  rateCard: {
+    backgroundColor: COLORS.card,
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...SHADOW,
+  },
+  rateCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 12,
+  },
+  rateCardTitle: {
+    fontSize: 16.5,
+    fontFamily: FONTS.extraBold,
+    color: COLORS.text,
+    flexShrink: 1,
+    letterSpacing: -0.2,
+  },
+  rateCardDate: {
+    fontSize: 12.5,
+    color: COLORS.primaryDark,
+    marginTop: 2,
+    fontFamily: FONTS.bold,
+  },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  brandLogo: {
+    width: 26,
+    height: 26,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  brandTag: {
+    backgroundColor: COLORS.primaryLight,
+    color: COLORS.primaryDark,
+    fontWeight: '800',
+    fontSize: 11,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  carryBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: COLORS.warningBg,
+    borderWidth: 1,
+    borderColor: COLORS.warningBorder,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginBottom: 10,
+  },
+  carryText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.warning,
+  },
+  tableHeader: {
+    flexDirection: 'row',
+    paddingVertical: 9,
+    paddingHorizontal: 8,
+    backgroundColor: COLORS.surface,
+    borderRadius: 8,
+    marginBottom: 2,
+  },
+  th: {
+    fontSize: 10.5,
+    fontFamily: FONTS.bold,
+    color: COLORS.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.45,
+  },
+  tableRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 11,
+    paddingHorizontal: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.divider,
+  },
+  tdCount: {
+    fontSize: 14,
+    fontFamily: FONTS.bold,
+    color: COLORS.text,
+  },
+  tdPrice: {
+    fontSize: 16.5,
+    fontWeight: '800',
+    color: COLORS.primaryDark,
+    fontFamily: CURRENCY_FONT,
+  },
+  tdDate: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.textMuted,
+  },
+  pillRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  chipPrimaryActive: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  chipAccentActive: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  chipText: {
+    fontSize: 12,
+    fontFamily: FONTS.bold,
+    color: COLORS.textSecondary,
+  },
+  chipTextActive: {
+    color: '#FFFFFF',
+  },
+  activeBadge: {
+    backgroundColor: COLORS.primaryLight,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  activeBadgeText: {
+    fontSize: 12.5,
+    fontFamily: FONTS.bold,
+  },
+  tickerHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  tickerLabel: {
+    fontSize: 12,
+    fontFamily: FONTS.semiBold,
+    color: COLORS.textMuted,
+    letterSpacing: 0.15,
+  },
+  tickerPriceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 2,
+  },
+  tickerPrice: {
+    fontSize: 22,
+    fontWeight: '700',
+    fontFamily: CURRENCY_FONT,
+    color: COLORS.primaryDark,
+  },
+  deltaChip: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  deltaChipText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    fontFamily: CURRENCY_FONT,
+  },
+  rangeMiniBox: {
+    alignItems: 'flex-end',
+    gap: 2,
+    paddingTop: 2,
+  },
+  rangeMiniText: {
+    fontSize: 11.5,
+    fontFamily: FONTS.bold,
+    color: COLORS.textMuted,
+  },
+  statStrip: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  statBox: {
+    flex: 1,
+    backgroundColor: COLORS.surface,
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderWidth: 1,
+    borderColor: COLORS.divider,
+    alignItems: 'center',
+    gap: 2,
+  },
+  statLabel: {
+    fontSize: 10.5,
+    fontFamily: FONTS.bold,
+    color: COLORS.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  statValue: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    fontFamily: CURRENCY_FONT,
+    color: COLORS.text,
+  },
+  empty: {
+    fontSize: 13,
+    color: COLORS.textMuted,
+    textAlign: 'center',
+    paddingVertical: 18,
+  },
 });

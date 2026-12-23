@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { getLocalizedText } from '../i18n';
-import { COLORS } from '../theme';
+import { COLORS, FONTS, SHADOW_STRONG } from '../theme';
 import { AuthUser, CategoryItem, SupportedLanguage } from '../types';
 
 export type AdminSection = 'analytics' | 'prices' | 'buyers' | 'settings';
@@ -58,7 +58,7 @@ export function DrawerMenu({
               </View>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={22} color="#FFFFFF" />
+              <Ionicons name="close" size={20} color="#FFFFFF" />
             </TouchableOpacity>
           </View>
 
@@ -86,7 +86,7 @@ export function DrawerMenu({
                     >
                       <Ionicons
                         name={item.icon}
-                        size={20}
+                        size={19}
                         color={active ? COLORS.primary : COLORS.textMuted}
                       />
                       <Text style={[styles.menuLabel, active && styles.menuLabelActive]}>
@@ -95,7 +95,7 @@ export function DrawerMenu({
                     </TouchableOpacity>
                   );
                 })}
-                <Text style={[styles.sectionHeader, { marginTop: 10 }]}>
+                <Text style={[styles.sectionHeader, { marginTop: 12 }]}>
                   {t('menuCategories')}
                 </Text>
               </View>
@@ -121,7 +121,7 @@ export function DrawerMenu({
                 >
                   <Ionicons
                     name={iconName}
-                    size={20}
+                    size={19}
                     color={active ? COLORS.primary : COLORS.textMuted}
                   />
                   <Text style={[styles.menuLabel, active && styles.menuLabelActive]}>
@@ -140,8 +140,8 @@ export function DrawerMenu({
                 onOpenAuth();
               }}
             >
-              <Ionicons name="person-circle-outline" size={22} color={COLORS.primary} />
-              <Text style={styles.accountLabel}>
+              <Ionicons name="person-circle-outline" size={24} color={COLORS.primary} />
+              <Text style={styles.accountLabel} numberOfLines={1}>
                 {user ? `${user.name} (${t('adminDashboard')})` : t('signIn')}
               </Text>
             </TouchableOpacity>
@@ -157,22 +157,21 @@ const styles = StyleSheet.create({
   overlay: {
     flex: 1,
     flexDirection: 'row',
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    backgroundColor: 'rgba(8, 39, 68, 0.5)',
   },
   drawer: {
-    width: '78%',
+    width: '80%',
     maxWidth: 320,
     backgroundColor: COLORS.card,
     height: '100%',
     justifyContent: 'space-between',
+    ...SHADOW_STRONG,
   },
-  backdrop: {
-    flex: 1,
-  },
+  backdrop: { flex: 1 },
   drawerHeader: {
     backgroundColor: COLORS.primary,
     borderBottomWidth: 2,
-    borderBottomColor: '#38BDF8',
+    borderBottomColor: COLORS.goldSoft,
     paddingTop: 48,
     paddingBottom: 18,
     paddingHorizontal: 18,
@@ -181,36 +180,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   logo: {
-    width: 36,
-    height: 36,
-    borderRadius: 9,
+    width: 38,
+    height: 38,
+    borderRadius: 10,
     backgroundColor: '#FFFFFF',
   },
-  brand: {
-    color: '#FFFFFF',
-    fontSize: 20,
-    fontWeight: '700',
-  },
-  sub: {
-    color: '#E0F4FC',
-    fontSize: 12,
-    marginTop: 2,
-  },
+  brand: { color: '#FFFFFF', fontSize: 19, fontFamily: FONTS.extraBold, letterSpacing: -0.2 },
+  sub: { color: '#CBE7F5', fontSize: 12, fontFamily: FONTS.medium, marginTop: 1 },
   closeBtn: {
-    padding: 6,
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  list: {
-    padding: 12,
-  },
-  adminSection: {
-    marginBottom: 8,
-  },
+  list: { padding: 12 },
+  adminSection: { marginBottom: 8 },
   sectionHeader: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 10.5,
+    fontFamily: FONTS.extraBold,
     color: COLORS.textMuted,
     textTransform: 'uppercase',
-    letterSpacing: 0.6,
+    letterSpacing: 0.7,
     paddingHorizontal: 12,
     marginBottom: 6,
   },
@@ -218,37 +210,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 14,
+    paddingVertical: 13,
     paddingHorizontal: 12,
-    borderRadius: 10,
-    marginBottom: 6,
+    borderRadius: 12,
+    marginBottom: 4,
   },
-  menuItemActive: {
-    backgroundColor: COLORS.primaryLight,
-  },
-  menuLabel: {
-    fontSize: 15,
-    color: COLORS.text,
-    fontWeight: '500',
-    flex: 1,
-  },
-  menuLabelActive: {
-    color: COLORS.primaryDark,
-    fontWeight: '700',
-  },
+  menuItemActive: { backgroundColor: COLORS.primaryLight },
+  menuLabel: { fontSize: 14.5, color: COLORS.text, fontFamily: FONTS.semiBold, flex: 1 },
+  menuLabelActive: { color: COLORS.primaryDark, fontFamily: FONTS.bold },
   footer: {
     borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+    borderTopColor: COLORS.divider,
     padding: 16,
+    backgroundColor: COLORS.surface,
   },
-  accountRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  accountLabel: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: COLORS.text,
-  },
+  accountRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  accountLabel: { fontSize: 14, fontFamily: FONTS.bold, color: COLORS.text, flex: 1 },
 });

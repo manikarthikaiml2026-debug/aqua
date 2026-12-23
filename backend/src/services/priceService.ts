@@ -112,6 +112,7 @@ export async function bulkUpdatePrices(params: {
   categoryId: string;
   region?: string;
   unit?: string;
+  date?: string;
   items: Array<{ count: number; countLabel?: string; price: number }>;
 }) {
   if (!Types.ObjectId.isValid(params.categoryId)) {
@@ -125,6 +126,8 @@ export async function bulkUpdatePrices(params: {
   const region = normalizeRegion(params.region);
   const unit = params.unit?.trim() || 'INR/kg';
   const todayStr = toUtcDateString(new Date());
+  const targetDate = params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date) ? params.date : todayStr;
+  const isBackdated = targetDate < todayStr;
 
   const existingEntries = await PriceEntry.find({
     categoryId: category._id,
@@ -136,31 +139,11 @@ export async function bulkUpdatePrices(params: {
     existingEntries.map((e) => [e.count, e.price])
   );
 
-  const entryOps = params.items.map((item) => {
-    const prev = existingByCount.get(item.count) ?? item.price;
-    const label = item.countLabel?.trim() || (item.count === 30 ? '20-30' : String(item.count));
-    return {
-      updateOne: {
-        filter: { categoryId: category._id, region, count: item.count },
-        update: {
-          $set: {
-            countLabel: label,
-            price: item.price,
-            previousPrice: prev !== item.price ? prev : existingByCount.get(item.count) ?? 0,
-            unit,
-            updatedBy: new Types.ObjectId(params.adminId),
-          },
-        },
-        upsert: true,
-      },
-    };
-  });
-
   const historyOps = params.items.map((item) => {
     const label = item.countLabel?.trim() || (item.count === 30 ? '20-30' : String(item.count));
     return {
       updateOne: {
-        filter: { categoryId: category._id, region, count: item.count, date: todayStr },
+        filter: { categoryId: category._id, region, count: item.count, date: targetDate },
         update: {
           $set: {
             countLabel: label,
@@ -174,19 +157,21 @@ export async function bulkUpdatePrices(params: {
     };
   });
 
-  await Promise.all([
-    PriceEntry.bulkWrite(entryOps),
+  const dbOps: Array<Promise<unknown>> = [
     PriceHistory.bulkWrite(historyOps),
     AuditLog.create({
       adminId: new Types.ObjectId(params.adminId),
       entityType: 'price',
       entityId: String(category._id),
-      action: 'BULK_UPDATE_PRICES',
-      summary: `Updated ${params.items.length} count prices for ${category.name.en} [${region}]`,
+      action: isBackdated ? 'BACKDATE_PRICES' : 'BULK_UPDATE_PRICES',
+      summary: isBackdated
+        ? `Updated ${params.items.length} count prices for ${category.name.en} [${region}] on ${targetDate}`
+        : `Updated ${params.items.length} count prices for ${category.name.en} [${region}]`,
       diff: {
         category: category.name.en,
         region,
-        date: todayStr,
+        date: targetDate,
+        backdated: isBackdated,
         changes: params.items.map((i) => ({
           count: i.count,
           oldPrice: existingByCount.get(i.count) ?? null,
@@ -194,7 +179,99 @@ export async function bulkUpdatePrices(params: {
         })),
       },
     }),
-  ]);
+  ];
+
+  // Only overwrite live PriceEntry rates when updating today (or future) —
+  // backdating a past date updates history/analytics without clobbering today's rates.
+  if (!isBackdated) {
+    const entryOps = params.items.map((item) => {
+      const prev = existingByCount.get(item.count) ?? item.price;
+      const label = item.countLabel?.trim() || (item.count === 30 ? '20-30' : String(item.count));
+      return {
+        updateOne: {
+          filter: { categoryId: category._id, region, count: item.count },
+          update: {
+            $set: {
+              countLabel: label,
+              price: item.price,
+              previousPrice: prev !== item.price ? prev : existingByCount.get(item.count) ?? 0,
+              unit,
+              updatedBy: new Types.ObjectId(params.adminId),
+            },
+          },
+          upsert: true,
+        },
+      };
+    });
+    dbOps.push(PriceEntry.bulkWrite(entryOps));
+  }
+
+  await Promise.all(dbOps);
 
   return getLivePrices({ categoryId: String(category._id), region });
+}
+
+export async function deletePriceCount(params: {
+  adminId: string;
+  categoryId: string;
+  count: number;
+  region?: string;
+}) {
+  if (!Types.ObjectId.isValid(params.categoryId)) {
+    throw new AppError(400, 'Invalid categoryId', 'INVALID_CATEGORY_ID');
+  }
+  if (!Number.isFinite(params.count) || params.count <= 0 || params.count > 1000) {
+    throw new AppError(400, 'Invalid count value', 'INVALID_COUNT');
+  }
+
+  const category = await Category.findById(params.categoryId).lean();
+  if (!category) {
+    throw new AppError(404, 'Category not found', 'CATEGORY_NOT_FOUND');
+  }
+
+  const region = normalizeRegion(params.region);
+  const todayStr = toUtcDateString(new Date());
+
+  const deletedEntry = await PriceEntry.findOneAndDelete({
+    categoryId: category._id,
+    region,
+    count: params.count,
+  }).lean();
+
+  // Remove today's history record so today's removal reflects immediately in analytics,
+  // while keeping previous dates intact for historical comparison.
+  const deletedHistory = await PriceHistory.deleteMany({
+    categoryId: category._id,
+    region,
+    count: params.count,
+    date: todayStr,
+  });
+
+  if (!deletedEntry && deletedHistory.deletedCount === 0) {
+    throw new AppError(404, 'Count entry not found', 'COUNT_NOT_FOUND');
+  }
+
+  const displayLabel = deletedEntry?.countLabel || (params.count === 30 ? '20-30' : String(params.count));
+  await AuditLog.create({
+    adminId: new Types.ObjectId(params.adminId),
+    entityType: 'price',
+    entityId: String(category._id),
+    action: 'DELETE_PRICE_COUNT',
+    summary: `Removed ${displayLabel} count from ${category.name.en} [${region}]`,
+    diff: {
+      category: category.name.en,
+      region,
+      date: todayStr,
+      count: params.count,
+      countLabel: displayLabel,
+      previousPrice: deletedEntry?.price ?? null,
+    },
+  });
+
+  return {
+    deletedCount: params.count,
+    countLabel: displayLabel,
+    removedHistoryToday: deletedHistory.deletedCount,
+    live: await getLivePrices({ categoryId: String(category._id), region }),
+  };
 }

@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,9 +14,12 @@ import {
 import { apiClient, ApiError } from '../api/client';
 import { CountAnalyticsSection } from '../components/CountAnalyticsSection';
 import { AdminSection } from '../components/DrawerMenu';
-import { COLORS, CURRENCY_FONT, formatINR } from '../theme';
+import { FadeInView, TransitionView } from '../components/Motion';
+import { COLORS, CURRENCY_FONT, FONTS, formatINR, LAYOUT, SHADOW } from '../theme';
+import { formatDateDMY, formatTimestampDMY, parseDMYToIso, todayDMY } from '../utils/dateFormat';
 import {
   AnalyticsRange,
+  AuthUser,
   BuyerItem,
   CategoryItem,
   PaginatedResult,
@@ -28,6 +32,11 @@ interface AdminWorkspaceProps {
   activeTab: AdminSection;
   onChangeTab: (tab: AdminSection) => void;
   onRefreshPublicData: () => Promise<void>;
+  onAuthTokensUpdated?: (payload: {
+    user: AuthUser;
+    accessToken: string;
+    refreshToken: string;
+  }) => Promise<void>;
 }
 
 interface AnalyticsSummary {
@@ -56,6 +65,13 @@ interface PriceHistoryRow {
   date: string;
 }
 
+interface PriceDraftRow {
+  count: string;
+  price: string;
+  /** Numeric count stored on server (undefined for unsaved new rows) */
+  originalCount?: number;
+}
+
 function parseCountInput(raw: string): { count: number; countLabel: string } | null {
   const cleaned = raw.trim().replace(/\s+/g, '');
   if (!cleaned) return null;
@@ -77,22 +93,36 @@ function parseCountInput(raw: string): { count: number; countLabel: string } | n
   return null;
 }
 
+function confirmAction(title: string, message: string, onConfirm: () => void) {
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+    if (window.confirm(`${title}\n\n${message}`)) {
+      onConfirm();
+    }
+    return;
+  }
+  Alert.alert(title, message, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Remove', style: 'destructive', onPress: onConfirm },
+  ]);
+}
+
 export function AdminWorkspace({
   categories,
   activeTab: tab,
   onChangeTab: setTab,
   onRefreshPublicData,
+  onAuthTokensUpdated,
 }: AdminWorkspaceProps) {
   const [busy, setBusy] = useState(false);
 
-  // Analytics (default 10d, lazy-load other ranges on demand)
+  // Analytics (default 1m, single-select count)
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
   const [auditPage, setAuditPage] = useState(1);
   const [auditMeta, setAuditMeta] = useState({ totalPages: 1, hasPrev: false, hasNext: false });
 
-  const [analyticsRange, setAnalyticsRange] = useState<AnalyticsRange>('10d');
-  const [selectedCounts, setSelectedCounts] = useState<number[]>([100, 90, 80]);
+  const [analyticsRange, setAnalyticsRange] = useState<AnalyticsRange>('1m');
+  const [selectedCount, setSelectedCount] = useState<number>(100);
   const [analyticsPayload, setAnalyticsPayload] = useState<PriceAnalyticsPayload | null>(null);
   const analyticsCache = useRef<Map<string, PriceAnalyticsPayload>>(new Map());
   const [historyRows, setHistoryRows] = useState<PriceHistoryRow[]>([]);
@@ -104,12 +134,15 @@ export function AdminWorkspace({
   const [selectedPriceCatId, setSelectedPriceCatId] = useState<string>(
     priceCategories[0]?._id ?? ''
   );
-  const [priceDrafts, setPriceDrafts] = useState<Array<{ count: string; price: string }>>([]);
+  const [priceDrafts, setPriceDrafts] = useState<PriceDraftRow[]>([]);
+  const [savedPriceSnapshot, setSavedPriceSnapshot] = useState<PriceDraftRow[]>([]);
+  const [priceDate, setPriceDate] = useState<string>(todayDMY());
 
   // Paginated buyers
   const [buyersPage, setBuyersPage] = useState(1);
   const [buyers, setBuyers] = useState<BuyerItem[]>([]);
   const [buyersMeta, setBuyersMeta] = useState({ totalPages: 1, hasPrev: false, hasNext: false });
+  const [editingBuyerId, setEditingBuyerId] = useState<string | null>(null);
   const [buyerForm, setBuyerForm] = useState({
     categoryId: categories[0]?._id ?? '',
     name: '',
@@ -123,6 +156,7 @@ export function AdminWorkspace({
   const [catPage, setCatPage] = useState(1);
   const [adminCategories, setAdminCategories] = useState<CategoryItem[]>([]);
   const [catMeta, setCatMeta] = useState({ totalPages: 1, hasPrev: false, hasNext: false });
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [catForm, setCatForm] = useState({
     slug: '',
     nameEn: '',
@@ -135,6 +169,18 @@ export function AdminWorkspace({
     number: '',
     defaultMessage: 'I am interested in selling my prawns/fish harvest.',
   });
+
+  // Change admin password
+  const [pwForm, setPwForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+  });
+  const [pwShowCurrent, setPwShowCurrent] = useState(false);
+  const [pwShowNew, setPwShowNew] = useState(false);
+  const [pwShowConfirm, setPwShowConfirm] = useState(false);
+  const [pwError, setPwError] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
 
   useEffect(() => {
     if (!selectedPriceCatId && priceCategories[0]?._id) {
@@ -151,14 +197,14 @@ export function AdminWorkspace({
       histPage = 1,
       opts?: {
         range?: AnalyticsRange;
-        counts?: number[];
+        count?: number;
         startDate?: string;
         endDate?: string;
       }
     ) => {
       const targetRange = opts?.range ?? analyticsRange;
-      const targetCounts = opts?.counts ?? selectedCounts;
-      const cacheKey = `${selectedPriceCatId}:${targetRange}:${targetCounts.join(',')}:${opts?.startDate || ''}:${opts?.endDate || ''}`;
+      const targetCount = opts?.count ?? selectedCount;
+      const cacheKey = `${selectedPriceCatId}:${targetRange}:${targetCount}:${opts?.startDate || ''}:${opts?.endDate || ''}`;
 
       setBusy(true);
       try {
@@ -166,7 +212,7 @@ export function AdminWorkspace({
         if (!priceData) {
           const params = new URLSearchParams({
             range: targetRange,
-            counts: targetCounts.join(','),
+            counts: String(targetCount),
           });
           if (selectedPriceCatId) params.set('categoryId', selectedPriceCatId);
           if (targetRange === 'date' && opts?.startDate) {
@@ -214,7 +260,7 @@ export function AdminWorkspace({
         setBusy(false);
       }
     },
-    [analyticsRange, selectedCounts, selectedPriceCatId]
+    [analyticsRange, selectedCount, selectedPriceCatId]
   );
 
   const loadPricesForEditor = useCallback(async (catId: string) => {
@@ -225,21 +271,22 @@ export function AdminWorkspace({
         `/prices?categoryId=${catId}`
       );
       if (res.data.items.length > 0) {
-        setPriceDrafts(
-          [...res.data.items]
-            .sort((a, b) => b.count - a.count)
-            .map((item) => ({
-              count: item.countLabel || (item.count === 30 ? '20-30' : String(item.count)),
-              price: String(item.price),
-            }))
-        );
+        const rows = [...res.data.items]
+          .sort((a, b) => b.count - a.count)
+          .map((item) => ({
+            count: item.countLabel || (item.count === 30 ? '20-30' : String(item.count)),
+            price: String(item.price),
+            originalCount: item.count,
+          }));
+        setPriceDrafts(rows);
+        setSavedPriceSnapshot(rows.map((r) => ({ ...r })));
       } else {
-        setPriceDrafts(
-          [100, 90, 80, 70, 60, 50, 40, 30].map((c) => ({
-            count: c === 30 ? '20-30' : String(c),
-            price: '',
-          }))
-        );
+        const rows = [100, 90, 80, 70, 60, 50, 40, 30].map((c) => ({
+          count: c === 30 ? '20-30' : String(c),
+          price: '',
+        }));
+        setPriceDrafts(rows);
+        setSavedPriceSnapshot(rows.map((r) => ({ ...r })));
       }
     } catch (err) {
       Alert.alert('Error', err instanceof ApiError ? err.message : 'Failed to load prices');
@@ -294,8 +341,33 @@ export function AdminWorkspace({
     if (tab === 'settings') loadSettings(1);
   }, [tab, selectedPriceCatId, loadAnalytics, loadPricesForEditor, loadBuyers, loadSettings]);
 
+  const handleBulkAdjustPrices = (delta: number) => {
+    setPriceDrafts((prev) =>
+      prev.map((row) => {
+        if (!row.price.trim()) return row;
+        const num = Number(row.price);
+        if (!Number.isFinite(num)) return row;
+        const nextVal = Math.max(0, Math.round(num + delta));
+        return { ...row, price: String(nextVal) };
+      })
+    );
+  };
+
+  const handleResetPriceDrafts = () => {
+    setPriceDrafts(savedPriceSnapshot.map((r) => ({ ...r })));
+    setPriceDate(todayDMY());
+  };
+
   const handleSavePrices = async () => {
     if (!selectedPriceCatId) return;
+    const isoDate = parseDMYToIso(priceDate);
+    if (!isoDate) {
+      Alert.alert('Invalid Date', 'Use DD-MM-YYYY format for Price Date (e.g. 23-12-2026).');
+      return;
+    }
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const isBackdated = isoDate < todayIso;
+
     const parsed: Array<{ count: number; countLabel: string; price: number }> = [];
     for (let i = 0; i < priceDrafts.length; i += 1) {
       const row = priceDrafts[i];
@@ -322,19 +394,21 @@ export function AdminWorkspace({
       await apiClient.put('/admin/prices/bulk', {
         categoryId: selectedPriceCatId,
         region: 'KA',
+        date: isoDate,
         items: parsed,
       });
-      const mergedCounts = Array.from(
-        new Set([...selectedCounts, ...parsed.map((p) => p.count)])
-      ).sort((a, b) => b - a);
-      setSelectedCounts(mergedCounts);
       analyticsCache.current.clear();
       await Promise.all([
         loadPricesForEditor(selectedPriceCatId),
-        loadAnalytics(1, 1, { counts: mergedCounts }),
+        loadAnalytics(1, 1, { count: parsed[0].count }),
         onRefreshPublicData(),
       ]);
-      Alert.alert('Saved', 'Prices updated & 10-day history recorded.');
+      Alert.alert(
+        'Saved',
+        isBackdated
+          ? `Prices recorded for ${formatDateDMY(isoDate)} (history updated without overwriting today's live rates).`
+          : 'Prices updated & history recorded.'
+      );
     } catch (err) {
       Alert.alert('Error', err instanceof ApiError ? err.message : 'Failed to save prices');
     } finally {
@@ -342,71 +416,210 @@ export function AdminWorkspace({
     }
   };
 
-  const handleAddBuyer = async () => {
+  const handleRemoveCount = (row: PriceDraftRow, idx: number) => {
+    // Unsaved row: just remove from local draft list
+    if (row.originalCount === undefined) {
+      setPriceDrafts((prev) => prev.filter((_, i) => i !== idx));
+      return;
+    }
+
+    const displayLabel = row.count || String(row.originalCount);
+    confirmAction(
+      'Remove Count',
+      `Remove ${displayLabel} Count from today's live prices? Previous days' history will stay intact.`,
+      async () => {
+        if (!selectedPriceCatId || row.originalCount === undefined) return;
+        setBusy(true);
+        try {
+          await apiClient.delete(
+            `/admin/prices/${selectedPriceCatId}/${encodeURIComponent(String(row.originalCount))}?region=KA`
+          );
+          analyticsCache.current.clear();
+          await Promise.all([
+            loadPricesForEditor(selectedPriceCatId),
+            onRefreshPublicData(),
+          ]);
+          if (selectedCount === row.originalCount) {
+            const remaining = priceDrafts
+              .filter((_, i) => i !== idx && _.originalCount !== undefined)
+              .map((r) => r.originalCount as number);
+            const fallback = remaining[0] ?? 100;
+            setSelectedCount(fallback);
+          }
+          Alert.alert('Removed', `${displayLabel} Count has been removed from live prices.`);
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 404 && err.code !== 'COUNT_NOT_FOUND') {
+            Alert.alert(
+              'Backend Update Needed',
+              'Deploy the latest backend changes to Vercel to enable removing saved counts from the live server.'
+            );
+          } else {
+            Alert.alert('Error', err instanceof ApiError ? err.message : 'Failed to remove count');
+          }
+        } finally {
+          setBusy(false);
+        }
+      }
+    );
+  };
+
+  const resetBuyerForm = () => {
+    setEditingBuyerId(null);
+    setBuyerForm((prev) => ({
+      ...prev,
+      name: '',
+      phone: '',
+      whatsappNumber: '',
+      address: '',
+      note: '',
+    }));
+  };
+
+  const handleStartEditBuyer = (buyer: BuyerItem) => {
+    const catId =
+      typeof buyer.categoryId === 'string' ? buyer.categoryId : buyer.categoryId?._id ?? '';
+    setEditingBuyerId(buyer._id);
+    setBuyerForm({
+      categoryId: catId || categories[0]?._id || '',
+      name: buyer.name,
+      phone: buyer.phone,
+      whatsappNumber: buyer.whatsappNumber,
+      address: buyer.address,
+      note: buyer.note || '',
+    });
+  };
+
+  const handleSaveBuyer = async () => {
     if (!buyerForm.name.trim() || !buyerForm.phone.trim() || !buyerForm.address.trim()) {
       Alert.alert('Validation', 'Name, phone, and address are required');
       return;
     }
     setBusy(true);
     try {
-      await apiClient.post('/admin/buyers', {
+      const payload = {
         ...buyerForm,
         whatsappNumber: buyerForm.whatsappNumber.trim() || buyerForm.phone.trim(),
-      });
-      setBuyerForm((prev) => ({
-        ...prev,
-        name: '',
-        phone: '',
-        whatsappNumber: '',
-        address: '',
-        note: '',
-      }));
-      await Promise.all([loadBuyers(1), onRefreshPublicData()]);
-      Alert.alert('Added', 'Buyer added successfully.');
+      };
+      if (editingBuyerId) {
+        await apiClient.patch(`/admin/buyers/${editingBuyerId}`, payload);
+      } else {
+        await apiClient.post('/admin/buyers', payload);
+      }
+      resetBuyerForm();
+      await Promise.all([loadBuyers(editingBuyerId ? buyersPage : 1), onRefreshPublicData()]);
+      Alert.alert(editingBuyerId ? 'Updated' : 'Added', editingBuyerId ? 'Buyer updated successfully.' : 'Buyer added successfully.');
     } catch (err) {
-      Alert.alert('Error', err instanceof ApiError ? err.message : 'Failed to add buyer');
+      Alert.alert('Error', err instanceof ApiError ? err.message : 'Failed to save buyer');
     } finally {
       setBusy(false);
     }
   };
 
-  const handleDeleteBuyer = async (id: string) => {
+  const handleToggleBuyerActive = async (buyer: BuyerItem) => {
     setBusy(true);
     try {
-      await apiClient.delete(`/admin/buyers/${id}`);
+      await apiClient.patch(`/admin/buyers/${buyer._id}`, { isActive: !buyer.isActive });
       await Promise.all([loadBuyers(buyersPage), onRefreshPublicData()]);
     } catch (err) {
-      Alert.alert('Error', err instanceof ApiError ? err.message : 'Failed to delete buyer');
+      Alert.alert('Error', err instanceof ApiError ? err.message : 'Failed to update buyer status');
     } finally {
       setBusy(false);
     }
   };
 
-  const handleAddCategory = async () => {
+  const handleDeleteBuyer = (buyer: BuyerItem) => {
+    confirmAction('Delete Buyer', `Remove "${buyer.name}" from the buyer directory?`, async () => {
+      setBusy(true);
+      try {
+        await apiClient.delete(`/admin/buyers/${buyer._id}`);
+        if (editingBuyerId === buyer._id) resetBuyerForm();
+        await Promise.all([loadBuyers(buyersPage), onRefreshPublicData()]);
+      } catch (err) {
+        Alert.alert('Error', err instanceof ApiError ? err.message : 'Failed to delete buyer');
+      } finally {
+        setBusy(false);
+      }
+    });
+  };
+
+  const resetCategoryForm = () => {
+    setEditingCategoryId(null);
+    setCatForm({ slug: '', nameEn: '', nameTe: '', nameKn: '', type: 'buyers' });
+  };
+
+  const handleStartEditCategory = (cat: CategoryItem) => {
+    setEditingCategoryId(cat._id);
+    setCatForm({
+      slug: cat.slug,
+      nameEn: cat.name.en || '',
+      nameTe: cat.name.te || '',
+      nameKn: cat.name.kn || '',
+      type: cat.type,
+    });
+  };
+
+  const handleSaveCategory = async () => {
     if (!catForm.slug.trim() || !catForm.nameEn.trim()) {
       Alert.alert('Validation', 'Slug and English name are required');
       return;
     }
     setBusy(true);
     try {
-      await apiClient.post('/admin/categories', {
+      const payload = {
         slug: catForm.slug.trim().toLowerCase(),
         type: catForm.type,
-        sortOrder: adminCategories.length + 1,
         name: {
           en: catForm.nameEn.trim(),
           ...(catForm.nameTe.trim() ? { te: catForm.nameTe.trim() } : {}),
           ...(catForm.nameKn.trim() ? { kn: catForm.nameKn.trim() } : {}),
         },
-      });
-      setCatForm({ slug: '', nameEn: '', nameTe: '', nameKn: '', type: 'buyers' });
-      await Promise.all([loadSettings(1), onRefreshPublicData()]);
-      Alert.alert('Added', 'Category added to mobile menu.');
+      };
+      if (editingCategoryId) {
+        await apiClient.patch(`/admin/categories/${editingCategoryId}`, payload);
+      } else {
+        await apiClient.post('/admin/categories', {
+          ...payload,
+          sortOrder: adminCategories.length + 1,
+        });
+      }
+      resetCategoryForm();
+      await Promise.all([loadSettings(editingCategoryId ? catPage : 1), onRefreshPublicData()]);
+      Alert.alert(
+        editingCategoryId ? 'Updated' : 'Added',
+        editingCategoryId ? 'Category updated.' : 'Category added to mobile menu.'
+      );
     } catch (err) {
-      Alert.alert('Error', err instanceof ApiError ? err.message : 'Failed to add category');
+      Alert.alert('Error', err instanceof ApiError ? err.message : 'Failed to save category');
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleToggleCategoryActive = async (cat: CategoryItem) => {
+    setBusy(true);
+    try {
+      await apiClient.patch(`/admin/categories/${cat._id}`, { isActive: !cat.isActive });
+      await Promise.all([loadSettings(catPage), onRefreshPublicData()]);
+    } catch (err) {
+      Alert.alert('Error', err instanceof ApiError ? err.message : 'Failed to update category');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteCategory = (cat: CategoryItem) => {
+    confirmAction('Delete Category', `Delete menu category "${cat.name.en}"?`, async () => {
+      setBusy(true);
+      try {
+        await apiClient.delete(`/admin/categories/${cat._id}`);
+        if (editingCategoryId === cat._id) resetCategoryForm();
+        await Promise.all([loadSettings(catPage), onRefreshPublicData()]);
+      } catch (err) {
+        Alert.alert('Error', err instanceof ApiError ? err.message : 'Failed to delete category');
+      } finally {
+        setBusy(false);
+      }
+    });
   };
 
   const handleSaveWhatsapp = async () => {
@@ -422,368 +635,736 @@ export function AdminWorkspace({
     }
   };
 
+  const handleChangePassword = async () => {
+    setPwError('');
+    if (!pwForm.currentPassword) {
+      setPwError('Enter your current password.');
+      return;
+    }
+    if (pwForm.newPassword.length < 8) {
+      setPwError('New password must be at least 8 characters.');
+      return;
+    }
+    if (pwForm.newPassword !== pwForm.confirmPassword) {
+      setPwError('New password and confirm password do not match.');
+      return;
+    }
+    if (pwForm.newPassword === pwForm.currentPassword) {
+      setPwError('New password must be different from your current password.');
+      return;
+    }
+
+    setPwBusy(true);
+    try {
+      const res = await apiClient.put<{
+        data: { user: AuthUser; accessToken: string; refreshToken: string };
+      }>('/admin/settings/password', {
+        currentPassword: pwForm.currentPassword,
+        newPassword: pwForm.newPassword,
+      });
+      if (onAuthTokensUpdated && res.data?.accessToken) {
+        await onAuthTokensUpdated(res.data);
+      }
+      setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      setPwShowCurrent(false);
+      setPwShowNew(false);
+      setPwShowConfirm(false);
+      Alert.alert(
+        'Password Updated',
+        'Admin password changed successfully. Other active sessions have been signed out.'
+      );
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404 && err.code !== 'USER_NOT_FOUND') {
+        setPwError(
+          'Deploy the latest backend changes to Vercel to enable changing the admin password on the live server.'
+        );
+      } else {
+        setPwError(err instanceof ApiError ? err.message : 'Failed to change password.');
+      }
+    } finally {
+      setPwBusy(false);
+    }
+  };
+
+  const inputProps = {
+    placeholderTextColor: '#64748B',
+    selectionColor: COLORS.accent,
+    cursorColor: COLORS.accent,
+    underlineColorAndroid: 'transparent' as const,
+  };
+
   return (
     <View style={styles.container}>
-      <View style={styles.tabRow}>
-        {(['analytics', 'prices', 'buyers', 'settings'] as AdminSection[]).map((tKey) => (
-          <TouchableOpacity
-            key={tKey}
-            onPress={() => setTab(tKey)}
-            style={[styles.tabBtn, tab === tKey && styles.tabBtnActive]}
-          >
-            <Text
-              style={[styles.tabText, tab === tKey && styles.tabTextActive]}
-              numberOfLines={1}
+      <View style={styles.tabOuter}>
+        <View style={styles.tabRow}>
+          {(['analytics', 'prices', 'buyers', 'settings'] as AdminSection[]).map((tKey) => (
+            <TouchableOpacity
+              key={tKey}
+              onPress={() => setTab(tKey)}
+              style={[styles.tabBtn, tab === tKey && styles.tabBtnActive]}
             >
-              {tKey.toUpperCase()}
-            </Text>
-          </TouchableOpacity>
-        ))}
+              <Text
+                style={[styles.tabText, tab === tKey && styles.tabTextActive]}
+                numberOfLines={1}
+              >
+                {tKey.toUpperCase()}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
       </View>
 
-      {busy && <ActivityIndicator color={COLORS.primary} style={{ marginVertical: 8 }} />}
+      {busy && <ActivityIndicator color={COLORS.accent} style={{ marginBottom: 6 }} />}
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {tab === 'analytics' && (
-          <View style={{ gap: 12 }}>
-            <CountAnalyticsSection
-              analytics={analyticsPayload}
-              activeRange={analyticsRange}
-              selectedCounts={selectedCounts}
-              loading={busy}
-              onSelectRange={(nextRange, startDate, endDate) => {
-                setAnalyticsRange(nextRange);
-                loadAnalytics(auditPage, 1, { range: nextRange, startDate, endDate });
-              }}
-              onToggleCount={(count) => {
-                const exists = selectedCounts.includes(count);
-                let next = exists
-                  ? selectedCounts.filter((c) => c !== count)
-                  : [...selectedCounts, count];
-                if (next.length === 0) next = [count];
-                next.sort((a, b) => b - a);
-                setSelectedCounts(next);
-                loadAnalytics(auditPage, historyPage, { counts: next });
-              }}
-            />
-
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Price Updates Log (Paged)</Text>
-              {historyRows.length === 0 ? (
-                <Text style={styles.muted}>No updates recorded for this range.</Text>
-              ) : (
-                historyRows.map((row) => (
-                  <View key={row._id} style={styles.listRow}>
-                    <Text style={styles.listTitle}>
-                      {row.date.split('-').reverse().join('/')} ·{' '}
-                      {row.countLabel || (row.count === 30 ? '20-30' : row.count)}c
-                    </Text>
-                    <Text style={styles.badge}>{formatINR(row.price)}</Text>
-                  </View>
-                ))
-              )}
-              <PaginationBar
-                page={historyPage}
-                meta={historyMeta}
-                onPrev={() => loadAnalytics(auditPage, historyPage - 1)}
-                onNext={() => loadAnalytics(auditPage, historyPage + 1)}
+      <ScrollView contentContainerStyle={styles.scrollOuter}>
+        <TransitionView triggerKey={tab} style={styles.inner}>
+          {tab === 'analytics' && (
+            <View style={{ gap: 14 }}>
+              <CountAnalyticsSection
+                analytics={analyticsPayload}
+                activeRange={analyticsRange}
+                selectedCount={selectedCount}
+                categoryId={selectedPriceCatId}
+                isAdmin
+                loading={busy}
+                onSelectRange={(nextRange, startDate, endDate) => {
+                  setAnalyticsRange(nextRange);
+                  loadAnalytics(auditPage, 1, { range: nextRange, startDate, endDate });
+                }}
+                onSelectCount={(count) => {
+                  setSelectedCount(count);
+                  loadAnalytics(auditPage, historyPage, { count });
+                }}
               />
-            </View>
 
-            {summary && (
-              <>
-                <View style={styles.kpiGrid}>
-                  <View style={styles.kpiCard}>
-                    <Text style={styles.kpiNum}>{summary.sellButtonClicks}</Text>
-                    <Text style={styles.kpiLabel}>Sell Clicks (10d)</Text>
-                  </View>
-                  <View style={styles.kpiCard}>
-                    <Text style={styles.kpiNum}>{summary.callClicks}</Text>
-                    <Text style={styles.kpiLabel}>Call Clicks</Text>
-                  </View>
-                  <View style={styles.kpiCard}>
-                    <Text style={styles.kpiNum}>{summary.whatsappClicks}</Text>
-                    <Text style={styles.kpiLabel}>WhatsApp Clicks</Text>
-                  </View>
-                  <View style={styles.kpiCard}>
-                    <Text style={styles.kpiNum}>{summary.activeBuyers}</Text>
-                    <Text style={styles.kpiLabel}>Active Buyers</Text>
-                  </View>
-                </View>
-
-                <View style={styles.card}>
-                  <Text style={styles.sectionTitle}>Top Buyers (10 Days)</Text>
-                  {summary.topBuyers.length === 0 ? (
-                    <Text style={styles.muted}>No buyer clicks recorded yet.</Text>
-                  ) : (
-                    summary.topBuyers.map((b) => (
-                      <View key={b.buyerId} style={styles.listRow}>
-                        <Text style={styles.listTitle}>{b.name}</Text>
-                        <Text style={styles.badge}>{b.clicks} clicks</Text>
-                      </View>
-                    ))
-                  )}
-                </View>
-              </>
-            )}
-
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Audit Logs (Server-Side Paged)</Text>
-              {auditLogs.map((log) => (
-                <View key={log._id} style={styles.auditRow}>
-                  <Text style={styles.listTitle}>{log.summary}</Text>
-                  <Text style={styles.muted}>
-                    {log.entityType} · {new Date(log.createdAt).toLocaleString('en-GB')}
-                  </Text>
-                </View>
-              ))}
-              <PaginationBar
-                page={auditPage}
-                meta={auditMeta}
-                onPrev={() => loadAnalytics(auditPage - 1, historyPage)}
-                onNext={() => loadAnalytics(auditPage + 1, historyPage)}
-              />
-            </View>
-          </View>
-        )}
-
-        {tab === 'prices' && (
-          <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Update Count Prices (INR/kg)</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
-              {priceCategories.map((c) => (
-                <TouchableOpacity
-                  key={c._id}
-                  onPress={() => setSelectedPriceCatId(c._id)}
-                  style={[styles.pill, selectedPriceCatId === c._id && styles.pillActive]}
-                >
-                  <Text
-                    style={[
-                      styles.pillText,
-                      selectedPriceCatId === c._id && styles.pillTextActive,
-                    ]}
-                  >
-                    {c.name.en}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-
-            {priceDrafts.map((row, idx) => (
-              <View key={idx} style={styles.priceInputRow}>
-                <TextInput
-                  style={[styles.input, { flex: 1 }]}
-                  value={row.count}
-                  keyboardType="default"
-                  placeholder="Count"
-                  onChangeText={(val) =>
-                    setPriceDrafts((prev) =>
-                      prev.map((r, i) => (i === idx ? { ...r, count: val } : r))
-                    )
-                  }
-                />
-                <TextInput
-                  style={[styles.input, { flex: 1.5 }]}
-                  value={row.price}
-                  keyboardType="numeric"
-                  placeholder="Price ₹/kg"
-                  onChangeText={(val) =>
-                    setPriceDrafts((prev) =>
-                      prev.map((r, i) => (i === idx ? { ...r, price: val } : r))
-                    )
-                  }
+              <View style={styles.card}>
+                <Text style={styles.sectionTitle}>Price Updates Log</Text>
+                {historyRows.length === 0 ? (
+                  <Text style={styles.muted}>No updates recorded for this range.</Text>
+                ) : (
+                  historyRows.map((row) => (
+                    <View key={row._id} style={styles.listRow}>
+                      <Text style={styles.listTitle}>
+                        {formatDateDMY(row.date)} ·{' '}
+                        {row.countLabel || (row.count === 30 ? '20-30' : row.count)}c
+                      </Text>
+                      <Text style={styles.badge}>{formatINR(row.price)}</Text>
+                    </View>
+                  ))
+                )}
+                <PaginationBar
+                  page={historyPage}
+                  meta={historyMeta}
+                  onPrev={() => loadAnalytics(auditPage, historyPage - 1)}
+                  onNext={() => loadAnalytics(auditPage, historyPage + 1)}
                 />
               </View>
-            ))}
 
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
-              <TouchableOpacity
-                style={[styles.secondaryBtn, { flex: 1 }]}
-                onPress={() => setPriceDrafts((prev) => [...prev, { count: '', price: '' }])}
-              >
-                <Text style={styles.secondaryBtnText}>+ Add Count</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.primaryBtn, { flex: 1.5 }]}
-                onPress={handleSavePrices}
-              >
-                <Text style={styles.primaryBtnText}>Save All Prices</Text>
-              </TouchableOpacity>
+              {summary && (
+                <>
+                  <View style={styles.kpiGrid}>
+                    <FadeInView delay={0} style={styles.kpiCard}>
+                      <Text style={styles.kpiNum}>{summary.sellButtonClicks}</Text>
+                      <Text style={styles.kpiLabel}>Sell Clicks (10d)</Text>
+                    </FadeInView>
+                    <FadeInView delay={40} style={styles.kpiCard}>
+                      <Text style={styles.kpiNum}>{summary.callClicks}</Text>
+                      <Text style={styles.kpiLabel}>Call Clicks</Text>
+                    </FadeInView>
+                    <FadeInView delay={80} style={styles.kpiCard}>
+                      <Text style={styles.kpiNum}>{summary.whatsappClicks}</Text>
+                      <Text style={styles.kpiLabel}>WhatsApp Clicks</Text>
+                    </FadeInView>
+                    <FadeInView delay={120} style={styles.kpiCard}>
+                      <Text style={styles.kpiNum}>{summary.activeBuyers}</Text>
+                      <Text style={styles.kpiLabel}>Active Buyers</Text>
+                    </FadeInView>
+                  </View>
+
+                  <View style={styles.card}>
+                    <Text style={styles.sectionTitle}>Top Buyers (10 Days)</Text>
+                    {summary.topBuyers.length === 0 ? (
+                      <Text style={styles.muted}>No buyer clicks recorded yet.</Text>
+                    ) : (
+                      summary.topBuyers.map((b) => (
+                        <View key={b.buyerId} style={styles.listRow}>
+                          <Text style={styles.listTitle}>{b.name}</Text>
+                          <Text style={styles.badge}>{b.clicks} clicks</Text>
+                        </View>
+                      ))
+                    )}
+                  </View>
+                </>
+              )}
+
+              <View style={styles.card}>
+                <Text style={styles.sectionTitle}>Audit Logs</Text>
+                {auditLogs.map((log) => (
+                  <View key={log._id} style={styles.auditRow}>
+                    <Text style={styles.listTitle}>{log.summary}</Text>
+                    <Text style={styles.muted}>
+                      {log.entityType} · {formatTimestampDMY(log.createdAt)}
+                    </Text>
+                  </View>
+                ))}
+                <PaginationBar
+                  page={auditPage}
+                  meta={auditMeta}
+                  onPrev={() => loadAnalytics(auditPage - 1, historyPage)}
+                  onNext={() => loadAnalytics(auditPage + 1, historyPage)}
+                />
+              </View>
             </View>
-          </View>
-        )}
+          )}
 
-        {tab === 'buyers' && (
-          <View style={{ gap: 12 }}>
+          {tab === 'prices' && (
             <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Add New Buyer</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
-                {categories
-                  .filter((c) => c.type !== 'calculator')
-                  .map((c) => (
+              <Text style={styles.sectionTitle}>Update Count Prices (INR/kg)</Text>
+              <Text style={styles.helperText}>
+                Edit prices, add a new count, or tap the trash icon to remove a count from live rates.
+              </Text>
+
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 4 }}>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  {priceCategories.map((c) => (
                     <TouchableOpacity
                       key={c._id}
-                      onPress={() => setBuyerForm((p) => ({ ...p, categoryId: c._id }))}
-                      style={[
-                        styles.pill,
-                        buyerForm.categoryId === c._id && styles.pillActive,
-                      ]}
+                      onPress={() => setSelectedPriceCatId(c._id)}
+                      style={[styles.pill, selectedPriceCatId === c._id && styles.pillActive]}
                     >
                       <Text
                         style={[
                           styles.pillText,
-                          buyerForm.categoryId === c._id && styles.pillTextActive,
+                          selectedPriceCatId === c._id && styles.pillTextActive,
                         ]}
                       >
                         {c.name.en}
                       </Text>
                     </TouchableOpacity>
                   ))}
+                </View>
               </ScrollView>
 
-              <TextInput
-                style={styles.input}
-                placeholder="Buyer Name"
-                value={buyerForm.name}
-                onChangeText={(v) => setBuyerForm((p) => ({ ...p, name: v }))}
-              />
-              <TextInput
-                style={styles.input}
-                placeholder="Phone (+91...)"
-                value={buyerForm.phone}
-                onChangeText={(v) => setBuyerForm((p) => ({ ...p, phone: v }))}
-              />
-              <TextInput
-                style={styles.input}
-                placeholder="WhatsApp Number (digits, e.g. 9198...)"
-                value={buyerForm.whatsappNumber}
-                onChangeText={(v) => setBuyerForm((p) => ({ ...p, whatsappNumber: v }))}
-              />
-              <TextInput
-                style={styles.input}
-                placeholder="Buyer Address"
-                value={buyerForm.address}
-                onChangeText={(v) => setBuyerForm((p) => ({ ...p, address: v }))}
-              />
-              <TextInput
-                style={styles.input}
-                placeholder="Optional Note"
-                value={buyerForm.note}
-                onChangeText={(v) => setBuyerForm((p) => ({ ...p, note: v }))}
-              />
-              <TouchableOpacity style={styles.primaryBtn} onPress={handleAddBuyer}>
-                <Text style={styles.primaryBtnText}>Add Buyer</Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Buyers (Server-Side Paged)</Text>
-              {buyers.map((b) => (
-                <View key={b._id} style={styles.auditRow}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                    <Text style={styles.listTitle}>{b.name}</Text>
-                    <TouchableOpacity onPress={() => handleDeleteBuyer(b._id)}>
-                      <Ionicons name="trash-outline" size={18} color={COLORS.danger} />
-                    </TouchableOpacity>
+              {/* Backdate / Price Date Picker */}
+              <View style={styles.datePickerBox}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <Text style={styles.fieldLabel}>Price Date (DD-MM-YYYY)</Text>
+                    <TextInput
+                      {...inputProps}
+                      style={styles.input}
+                      value={priceDate}
+                      placeholder="DD-MM-YYYY"
+                      onChangeText={setPriceDate}
+                    />
                   </View>
-                  <Text style={styles.muted}>
-                    {b.phone} · WA: {b.whatsappNumber}
-                  </Text>
-                  <Text style={styles.muted}>{b.address}</Text>
+                  <TouchableOpacity
+                    style={[styles.pill, { marginTop: 18 }]}
+                    onPress={() => setPriceDate(todayDMY())}
+                  >
+                    <Text style={styles.pillText}>Today</Text>
+                  </TouchableOpacity>
+                </View>
+                {(() => {
+                  const parsedIso = parseDMYToIso(priceDate);
+                  const todayIso = new Date().toISOString().slice(0, 10);
+                  if (parsedIso && parsedIso < todayIso) {
+                    return (
+                      <Text style={styles.backdateNote}>
+                        Backdate mode: updates {formatDateDMY(parsedIso)} history only (today's live rates stay unchanged).
+                      </Text>
+                    );
+                  }
+                  return null;
+                })()}
+              </View>
+
+              {/* One-Tap Bulk Price Adjust */}
+              <View style={styles.bulkBar}>
+                <Text style={styles.bulkLabel}>Quick Adjust All</Text>
+                <View style={styles.bulkBtnRow}>
+                  {[-10, -5, 5, 10].map((delta) => {
+                    const isPos = delta > 0;
+                    return (
+                      <TouchableOpacity
+                        key={delta}
+                        onPress={() => handleBulkAdjustPrices(delta)}
+                        style={[
+                          styles.bulkChip,
+                          isPos ? styles.bulkChipUp : styles.bulkChipDown,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.bulkChipText,
+                            { color: isPos ? COLORS.success : COLORS.danger },
+                          ]}
+                        >
+                          {isPos ? `+${formatINR(delta)}` : `-${formatINR(Math.abs(delta))}`}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                  <TouchableOpacity onPress={handleResetPriceDrafts} style={styles.bulkChipReset}>
+                    <Ionicons name="refresh" size={14} color={COLORS.textSecondary} />
+                    <Text style={styles.bulkChipResetText}>Reset</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              <View style={styles.priceColHeader}>
+                <Text style={[styles.colHeaderText, { flex: 1 }]}>Count</Text>
+                <Text style={[styles.colHeaderText, { flex: 1.4 }]}>Price (₹/kg)</Text>
+                <Text style={[styles.colHeaderText, { width: 42, textAlign: 'center' }]}>Del</Text>
+              </View>
+
+              {priceDrafts.map((row, idx) => (
+                <View key={row.originalCount !== undefined ? `saved-${row.originalCount}` : `new-${idx}`} style={styles.priceInputRow}>
+                  <TextInput
+                    {...inputProps}
+                    style={[styles.input, { flex: 1 }]}
+                    value={row.count}
+                    keyboardType="default"
+                    placeholder="e.g. 100 or 20-30"
+                    onChangeText={(val) =>
+                      setPriceDrafts((prev) =>
+                        prev.map((r, i) => (i === idx ? { ...r, count: val } : r))
+                      )
+                    }
+                  />
+                  <TextInput
+                    {...inputProps}
+                    style={[styles.input, { flex: 1.4 }]}
+                    value={row.price}
+                    keyboardType="numeric"
+                    placeholder="Price ₹/kg"
+                    onChangeText={(val) =>
+                      setPriceDrafts((prev) =>
+                        prev.map((r, i) => (i === idx ? { ...r, price: val } : r))
+                      )
+                    }
+                  />
+                  <TouchableOpacity
+                    style={styles.removeBtn}
+                    onPress={() => handleRemoveCount(row, idx)}
+                    accessibilityLabel={`Remove count ${row.count}`}
+                  >
+                    <Ionicons name="trash-outline" size={18} color={COLORS.danger} />
+                  </TouchableOpacity>
                 </View>
               ))}
-              <PaginationBar
-                page={buyersPage}
-                meta={buyersMeta}
-                onPrev={() => loadBuyers(buyersPage - 1)}
-                onNext={() => loadBuyers(buyersPage + 1)}
-              />
-            </View>
-          </View>
-        )}
 
-        {tab === 'settings' && (
-          <View style={{ gap: 12 }}>
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Menu Categories</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Slug (e.g. crab-buyers)"
-                value={catForm.slug}
-                autoCapitalize="none"
-                onChangeText={(v) => setCatForm((p) => ({ ...p, slug: v }))}
-              />
-              <TextInput
-                style={styles.input}
-                placeholder="English Title"
-                value={catForm.nameEn}
-                onChangeText={(v) => setCatForm((p) => ({ ...p, nameEn: v }))}
-              />
-              <TextInput
-                style={styles.input}
-                placeholder="Telugu Title (optional)"
-                value={catForm.nameTe}
-                onChangeText={(v) => setCatForm((p) => ({ ...p, nameTe: v }))}
-              />
-              <TextInput
-                style={styles.input}
-                placeholder="Kannada Title (optional)"
-                value={catForm.nameKn}
-                onChangeText={(v) => setCatForm((p) => ({ ...p, nameKn: v }))}
-              />
-              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
-                {(['price_list', 'buyers', 'calculator'] as const).map((tVal) => (
-                  <TouchableOpacity
-                    key={tVal}
-                    onPress={() => setCatForm((p) => ({ ...p, type: tVal }))}
-                    style={[styles.pill, catForm.type === tVal && styles.pillActive]}
-                  >
-                    <Text style={[styles.pillText, catForm.type === tVal && styles.pillTextActive]}>
-                      {tVal}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+                <TouchableOpacity
+                  style={[styles.secondaryBtn, { flex: 1 }]}
+                  onPress={() => setPriceDrafts((prev) => [...prev, { count: '', price: '' }])}
+                >
+                  <Ionicons name="add-circle-outline" size={17} color={COLORS.primaryDark} />
+                  <Text style={styles.secondaryBtnText}>Add Count</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.primaryBtn, { flex: 1.4, marginTop: 0 }]}
+                  onPress={handleSavePrices}
+                >
+                  <Ionicons name="checkmark-circle-outline" size={17} color="#FFFFFF" />
+                  <Text style={styles.primaryBtnText}>Save All Prices</Text>
+                </TouchableOpacity>
               </View>
-              <TouchableOpacity style={styles.primaryBtn} onPress={handleAddCategory}>
-                <Text style={styles.primaryBtnText}>Add Menu Category</Text>
-              </TouchableOpacity>
+            </View>
+          )}
 
-              <View style={{ marginTop: 10 }}>
-                {adminCategories.map((c) => (
-                  <View key={c._id} style={styles.listRow}>
-                    <Text style={styles.listTitle}>{c.name.en}</Text>
-                    <Text style={styles.badge}>{c.type}</Text>
+          {tab === 'buyers' && (
+            <View style={{ gap: 14 }}>
+              <View style={styles.card}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={styles.sectionTitle}>
+                    {editingBuyerId ? 'Edit Buyer' : 'Add New Buyer'}
+                  </Text>
+                  {editingBuyerId ? (
+                    <TouchableOpacity onPress={resetBuyerForm} style={styles.cancelLinkBtn}>
+                      <Text style={styles.cancelLinkText}>Cancel</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 4 }}>
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    {categories
+                      .filter((c) => c.type !== 'calculator')
+                      .map((c) => (
+                        <TouchableOpacity
+                          key={c._id}
+                          onPress={() => setBuyerForm((p) => ({ ...p, categoryId: c._id }))}
+                          style={[
+                            styles.pill,
+                            buyerForm.categoryId === c._id && styles.pillActive,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.pillText,
+                              buyerForm.categoryId === c._id && styles.pillTextActive,
+                            ]}
+                          >
+                            {c.name.en}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                  </View>
+                </ScrollView>
+
+                <TextInput
+                  {...inputProps}
+                  style={styles.input}
+                  placeholder="Buyer Name"
+                  value={buyerForm.name}
+                  onChangeText={(v) => setBuyerForm((p) => ({ ...p, name: v }))}
+                />
+                <TextInput
+                  {...inputProps}
+                  style={styles.input}
+                  placeholder="Phone (+91...)"
+                  value={buyerForm.phone}
+                  onChangeText={(v) => setBuyerForm((p) => ({ ...p, phone: v }))}
+                />
+                <TextInput
+                  {...inputProps}
+                  style={styles.input}
+                  placeholder="WhatsApp Number (digits, e.g. 9198...)"
+                  value={buyerForm.whatsappNumber}
+                  onChangeText={(v) => setBuyerForm((p) => ({ ...p, whatsappNumber: v }))}
+                />
+                <TextInput
+                  {...inputProps}
+                  style={styles.input}
+                  placeholder="Buyer Address"
+                  value={buyerForm.address}
+                  onChangeText={(v) => setBuyerForm((p) => ({ ...p, address: v }))}
+                />
+                <TextInput
+                  {...inputProps}
+                  style={styles.input}
+                  placeholder="Optional Note"
+                  value={buyerForm.note}
+                  onChangeText={(v) => setBuyerForm((p) => ({ ...p, note: v }))}
+                />
+                <TouchableOpacity style={styles.primaryBtn} onPress={handleSaveBuyer}>
+                  <Ionicons
+                    name={editingBuyerId ? 'checkmark-circle-outline' : 'add-circle-outline'}
+                    size={16}
+                    color="#FFFFFF"
+                  />
+                  <Text style={styles.primaryBtnText}>
+                    {editingBuyerId ? 'Update Buyer' : 'Add Buyer'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.card}>
+                <Text style={styles.sectionTitle}>Buyers</Text>
+                {buyers.map((b) => (
+                  <View key={b._id} style={styles.auditRow}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <Text style={[styles.listTitle, !b.isActive && { color: COLORS.textMuted }]}>
+                        {b.name}
+                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <TouchableOpacity
+                          onPress={() => handleToggleBuyerActive(b)}
+                          style={[
+                            styles.statusPill,
+                            b.isActive ? styles.statusPillOn : styles.statusPillOff,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.statusPillText,
+                              { color: b.isActive ? COLORS.success : COLORS.textMuted },
+                            ]}
+                          >
+                            {b.isActive ? 'Active' : 'Hidden'}
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.editBtnSmall}
+                          onPress={() => handleStartEditBuyer(b)}
+                          accessibilityLabel={`Edit ${b.name}`}
+                        >
+                          <Ionicons name="create-outline" size={16} color={COLORS.primary} />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.removeBtnSmall}
+                          onPress={() => handleDeleteBuyer(b)}
+                          accessibilityLabel={`Delete ${b.name}`}
+                        >
+                          <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                    <Text style={styles.muted}>
+                      {b.phone} · WA: {b.whatsappNumber}
+                    </Text>
+                    <Text style={styles.muted}>{b.address}</Text>
                   </View>
                 ))}
                 <PaginationBar
-                  page={catPage}
-                  meta={catMeta}
-                  onPrev={() => loadSettings(catPage - 1)}
-                  onNext={() => loadSettings(catPage + 1)}
+                  page={buyersPage}
+                  meta={buyersMeta}
+                  onPrev={() => loadBuyers(buyersPage - 1)}
+                  onNext={() => loadBuyers(buyersPage + 1)}
                 />
               </View>
             </View>
+          )}
 
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>Default WhatsApp Number</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Primary WhatsApp (e.g. 919845011223)"
-                value={waForm.number}
-                onChangeText={(v) => setWaForm((p) => ({ ...p, number: v }))}
-              />
-              <TextInput
-                style={styles.input}
-                placeholder="Pre-filled message"
-                value={waForm.defaultMessage}
-                onChangeText={(v) => setWaForm((p) => ({ ...p, defaultMessage: v }))}
-              />
-              <TouchableOpacity style={styles.primaryBtn} onPress={handleSaveWhatsapp}>
-                <Text style={styles.primaryBtnText}>Save WhatsApp Settings</Text>
-              </TouchableOpacity>
+          {tab === 'settings' && (
+            <View style={{ gap: 14 }}>
+              <View style={styles.card}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={styles.sectionTitle}>
+                    {editingCategoryId ? 'Edit Menu Category' : 'Menu Categories'}
+                  </Text>
+                  {editingCategoryId ? (
+                    <TouchableOpacity onPress={resetCategoryForm} style={styles.cancelLinkBtn}>
+                      <Text style={styles.cancelLinkText}>Cancel</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+                <TextInput
+                  {...inputProps}
+                  style={styles.input}
+                  placeholder="Slug (e.g. crab-buyers)"
+                  value={catForm.slug}
+                  autoCapitalize="none"
+                  onChangeText={(v) => setCatForm((p) => ({ ...p, slug: v }))}
+                />
+                <TextInput
+                  {...inputProps}
+                  style={styles.input}
+                  placeholder="English Title"
+                  value={catForm.nameEn}
+                  onChangeText={(v) => setCatForm((p) => ({ ...p, nameEn: v }))}
+                />
+                <TextInput
+                  {...inputProps}
+                  style={styles.input}
+                  placeholder="Telugu Title (optional)"
+                  value={catForm.nameTe}
+                  onChangeText={(v) => setCatForm((p) => ({ ...p, nameTe: v }))}
+                />
+                <TextInput
+                  {...inputProps}
+                  style={styles.input}
+                  placeholder="Kannada Title (optional)"
+                  value={catForm.nameKn}
+                  onChangeText={(v) => setCatForm((p) => ({ ...p, nameKn: v }))}
+                />
+                <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginBottom: 4 }}>
+                  {(['price_list', 'buyers', 'calculator'] as const).map((tVal) => (
+                    <TouchableOpacity
+                      key={tVal}
+                      onPress={() => setCatForm((p) => ({ ...p, type: tVal }))}
+                      style={[styles.pill, catForm.type === tVal && styles.pillActive]}
+                    >
+                      <Text style={[styles.pillText, catForm.type === tVal && styles.pillTextActive]}>
+                        {tVal}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <TouchableOpacity style={styles.primaryBtn} onPress={handleSaveCategory}>
+                  <Ionicons
+                    name={editingCategoryId ? 'checkmark-circle-outline' : 'add-circle-outline'}
+                    size={16}
+                    color="#FFFFFF"
+                  />
+                  <Text style={styles.primaryBtnText}>
+                    {editingCategoryId ? 'Update Menu Category' : 'Add Menu Category'}
+                  </Text>
+                </TouchableOpacity>
+
+                <View style={{ marginTop: 8 }}>
+                  {adminCategories.map((c) => (
+                    <View key={c._id} style={styles.listRow}>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={[styles.listTitle, !c.isActive && { color: COLORS.textMuted }]}>
+                          {c.name.en}
+                        </Text>
+                        <Text style={styles.muted}>{c.type}</Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <TouchableOpacity
+                          onPress={() => handleToggleCategoryActive(c)}
+                          style={[
+                            styles.statusPill,
+                            c.isActive ? styles.statusPillOn : styles.statusPillOff,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.statusPillText,
+                              { color: c.isActive ? COLORS.success : COLORS.textMuted },
+                            ]}
+                          >
+                            {c.isActive ? 'Active' : 'Hidden'}
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.editBtnSmall}
+                          onPress={() => handleStartEditCategory(c)}
+                          accessibilityLabel={`Edit ${c.name.en}`}
+                        >
+                          <Ionicons name="create-outline" size={16} color={COLORS.primary} />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.removeBtnSmall}
+                          onPress={() => handleDeleteCategory(c)}
+                          accessibilityLabel={`Delete ${c.name.en}`}
+                        >
+                          <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ))}
+                  <PaginationBar
+                    page={catPage}
+                    meta={catMeta}
+                    onPrev={() => loadSettings(catPage - 1)}
+                    onNext={() => loadSettings(catPage + 1)}
+                  />
+                </View>
+              </View>
+
+              <View style={styles.card}>
+                <Text style={styles.sectionTitle}>Default WhatsApp Number</Text>
+                <TextInput
+                  {...inputProps}
+                  style={styles.input}
+                  placeholder="Primary WhatsApp (e.g. 919845011223)"
+                  value={waForm.number}
+                  onChangeText={(v) => setWaForm((p) => ({ ...p, number: v }))}
+                />
+                <TextInput
+                  {...inputProps}
+                  style={styles.input}
+                  placeholder="Pre-filled message"
+                  value={waForm.defaultMessage}
+                  onChangeText={(v) => setWaForm((p) => ({ ...p, defaultMessage: v }))}
+                />
+                <TouchableOpacity style={styles.primaryBtn} onPress={handleSaveWhatsapp}>
+                  <Text style={styles.primaryBtnText}>Save WhatsApp Settings</Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.card}>
+                <View style={styles.cardTitleRow}>
+                  <View style={styles.cardIconBadge}>
+                    <Ionicons name="shield-checkmark-outline" size={18} color={COLORS.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.sectionTitle}>Change Admin Password</Text>
+                    <Text style={styles.helperText}>
+                      Minimum 8 characters. Other signed-in devices will be logged out.
+                    </Text>
+                  </View>
+                </View>
+
+                {pwError ? (
+                  <View style={styles.errorBox}>
+                    <Ionicons name="alert-circle" size={16} color={COLORS.danger} />
+                    <Text style={styles.errorText}>{pwError}</Text>
+                  </View>
+                ) : null}
+
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>Current Password</Text>
+                  <View style={styles.passwordWrap}>
+                    <Ionicons name="lock-closed-outline" size={17} color={COLORS.textMuted} />
+                    <TextInput
+                      {...inputProps}
+                      style={styles.passwordInput}
+                      placeholder="Enter current password"
+                      value={pwForm.currentPassword}
+                      secureTextEntry={!pwShowCurrent}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      onChangeText={(v) => setPwForm((p) => ({ ...p, currentPassword: v }))}
+                    />
+                    <TouchableOpacity onPress={() => setPwShowCurrent((prev) => !prev)} style={styles.eyeBtn}>
+                      <Ionicons
+                        name={pwShowCurrent ? 'eye-off-outline' : 'eye-outline'}
+                        size={18}
+                        color={COLORS.textMuted}
+                      />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>New Password</Text>
+                  <View style={styles.passwordWrap}>
+                    <Ionicons name="key-outline" size={17} color={COLORS.textMuted} />
+                    <TextInput
+                      {...inputProps}
+                      style={styles.passwordInput}
+                      placeholder="At least 8 characters"
+                      value={pwForm.newPassword}
+                      secureTextEntry={!pwShowNew}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      onChangeText={(v) => setPwForm((p) => ({ ...p, newPassword: v }))}
+                    />
+                    <TouchableOpacity onPress={() => setPwShowNew((prev) => !prev)} style={styles.eyeBtn}>
+                      <Ionicons
+                        name={pwShowNew ? 'eye-off-outline' : 'eye-outline'}
+                        size={18}
+                        color={COLORS.textMuted}
+                      />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>Confirm New Password</Text>
+                  <View style={styles.passwordWrap}>
+                    <Ionicons name="shield-checkmark-outline" size={17} color={COLORS.textMuted} />
+                    <TextInput
+                      {...inputProps}
+                      style={styles.passwordInput}
+                      placeholder="Re-enter new password"
+                      value={pwForm.confirmPassword}
+                      secureTextEntry={!pwShowConfirm}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      onChangeText={(v) => setPwForm((p) => ({ ...p, confirmPassword: v }))}
+                    />
+                    <TouchableOpacity onPress={() => setPwShowConfirm((prev) => !prev)} style={styles.eyeBtn}>
+                      <Ionicons
+                        name={pwShowConfirm ? 'eye-off-outline' : 'eye-outline'}
+                        size={18}
+                        color={COLORS.textMuted}
+                      />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                <TouchableOpacity
+                  style={[styles.primaryBtn, pwBusy && { opacity: 0.7 }]}
+                  onPress={handleChangePassword}
+                  disabled={pwBusy}
+                >
+                  {pwBusy ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Ionicons name="shield-checkmark-outline" size={16} color="#FFFFFF" />
+                      <Text style={styles.primaryBtnText}>Update Password</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              </View>
             </View>
-          </View>
-        )}
+          )}
+        </TransitionView>
       </ScrollView>
     </View>
   );
@@ -825,98 +1406,324 @@ function PaginationBar({
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  tabOuter: {
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 6,
+  },
   tabRow: {
+    width: '100%',
+    maxWidth: LAYOUT.maxWidth,
     flexDirection: 'row',
     backgroundColor: COLORS.card,
-    margin: 12,
-    borderRadius: 12,
+    borderRadius: 14,
     padding: 4,
     borderWidth: 1,
     borderColor: COLORS.border,
+    ...SHADOW,
   },
-  tabBtn: { flex: 1, paddingVertical: 9, alignItems: 'center', borderRadius: 9 },
+  tabBtn: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 10 },
   tabBtnActive: { backgroundColor: COLORS.primary },
-  tabText: { fontSize: 11, fontWeight: '700', color: COLORS.textMuted },
-  tabTextActive: { color: '#FFFFFF' },
-  scrollContent: { paddingHorizontal: 12, paddingBottom: 30, gap: 12 },
+  tabText: { fontSize: 11, fontFamily: FONTS.bold, color: COLORS.textMuted, letterSpacing: 0.45 },
+  tabTextActive: { color: '#FFFFFF', fontFamily: FONTS.extraBold },
+  scrollOuter: {
+    paddingHorizontal: 14,
+    paddingTop: 8,
+    paddingBottom: 40,
+    alignItems: 'center',
+  },
+  inner: {
+    width: '100%',
+    maxWidth: LAYOUT.maxWidth,
+    gap: 14,
+  },
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   kpiCard: {
-    width: '48%',
+    flexBasis: '48%',
+    flexGrow: 1,
     backgroundColor: COLORS.card,
-    padding: 14,
-    borderRadius: 12,
+    padding: 15,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: COLORS.border,
+    ...SHADOW,
   },
-  kpiNum: { fontSize: 22, fontWeight: '800', color: COLORS.primary },
-  kpiLabel: { fontSize: 12, color: COLORS.textMuted, marginTop: 2 },
+  kpiNum: { fontSize: 25, fontFamily: FONTS.extraBold, color: COLORS.primary },
+  kpiLabel: { fontSize: 12, fontFamily: FONTS.semiBold, color: COLORS.textMuted, marginTop: 2 },
   card: {
     backgroundColor: COLORS.card,
-    borderRadius: 14,
-    padding: 14,
+    borderRadius: 18,
+    padding: 16,
     borderWidth: 1,
     borderColor: COLORS.border,
-    gap: 8,
+    gap: 10,
+    ...SHADOW,
   },
-  sectionTitle: { fontSize: 15, fontWeight: '700', color: COLORS.text, marginBottom: 4 },
+  sectionTitle: { fontSize: 16.5, fontFamily: FONTS.extraBold, color: COLORS.text, letterSpacing: -0.2 },
+  helperText: { fontSize: 12.5, fontFamily: FONTS.medium, color: COLORS.textMuted, marginTop: -4 },
   listRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 6,
+    paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.surface,
+    borderBottomColor: COLORS.divider,
   },
-  auditRow: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: COLORS.surface, gap: 2 },
-  listTitle: { fontSize: 13, fontWeight: '600', color: COLORS.text, flex: 1 },
+  auditRow: { paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: COLORS.divider, gap: 2 },
+  listTitle: { fontSize: 13.5, fontWeight: '600', color: COLORS.text, flex: 1 },
   muted: { fontSize: 12, color: COLORS.textMuted },
   badge: {
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: '700',
     fontFamily: CURRENCY_FONT,
     color: COLORS.primaryDark,
     backgroundColor: COLORS.primaryLight,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
     borderRadius: 8,
   },
   pill: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
     borderRadius: 14,
     backgroundColor: COLORS.surface,
-    marginRight: 6,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
-  pillActive: { backgroundColor: COLORS.primary },
-  pillText: { fontSize: 12, fontWeight: '600', color: COLORS.text },
+  pillActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  pillText: { fontSize: 12, fontWeight: '700', color: COLORS.textSecondary },
   pillTextActive: { color: '#FFFFFF' },
-  priceInputRow: { flexDirection: 'row', gap: 8 },
+  priceColHeader: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 2,
+    marginTop: 2,
+  },
+  colHeaderText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  priceInputRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  removeBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 10,
+    backgroundColor: COLORS.dangerBg,
+    borderWidth: 1,
+    borderColor: COLORS.dangerBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  removeBtnSmall: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: COLORS.dangerBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   input: {
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
     fontSize: 14,
-    backgroundColor: COLORS.surface,
+    fontWeight: '500',
+    color: COLORS.text,
+    backgroundColor: '#FFFFFF',
   },
   primaryBtn: {
+    flexDirection: 'row',
+    gap: 6,
     backgroundColor: COLORS.primary,
-    paddingVertical: 11,
-    borderRadius: 10,
+    paddingVertical: 12,
+    borderRadius: 12,
     alignItems: 'center',
+    justifyContent: 'center',
     marginTop: 4,
   },
-  primaryBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
+  primaryBtnText: { color: '#FFFFFF', fontFamily: FONTS.bold, fontSize: 14 },
   secondaryBtn: {
+    flexDirection: 'row',
+    gap: 6,
     backgroundColor: COLORS.primaryLight,
-    paddingVertical: 11,
-    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.goldSoft,
+    paddingVertical: 12,
+    borderRadius: 12,
     alignItems: 'center',
-    marginTop: 4,
+    justifyContent: 'center',
   },
-  secondaryBtnText: { color: COLORS.primaryDark, fontWeight: '700', fontSize: 14 },
-  pageBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
-  pageBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: COLORS.surface },
+  secondaryBtnText: { color: COLORS.primaryDark, fontFamily: FONTS.bold, fontSize: 14 },
+  pageBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 },
+  pageBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
   pageBtnText: { fontSize: 12, fontWeight: '700', color: COLORS.text },
+  cardTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  cardIconBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fieldGroup: { gap: 5 },
+  fieldLabel: {
+    fontSize: 12,
+    fontFamily: FONTS.bold,
+    color: COLORS.textSecondary,
+  },
+  passwordWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    paddingHorizontal: 11,
+    backgroundColor: '#FFFFFF',
+    minHeight: 44,
+  },
+  passwordInput: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: FONTS.medium,
+    color: COLORS.text,
+    paddingVertical: 9,
+    backgroundColor: 'transparent',
+  },
+  eyeBtn: { padding: 4 },
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: COLORS.dangerBg,
+    borderWidth: 1,
+    borderColor: COLORS.dangerBorder,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 10,
+  },
+  errorText: {
+    flex: 1,
+    color: COLORS.danger,
+    fontSize: 12.5,
+    fontFamily: FONTS.semiBold,
+  },
+  datePickerBox: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: COLORS.divider,
+    gap: 6,
+  },
+  backdateNote: {
+    fontSize: 11.5,
+    fontFamily: FONTS.semiBold,
+    color: COLORS.warning,
+  },
+  bulkBar: {
+    gap: 6,
+  },
+  bulkLabel: {
+    fontSize: 11.5,
+    fontFamily: FONTS.bold,
+    color: COLORS.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  bulkBtnRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+  },
+  bulkChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  bulkChipUp: {
+    backgroundColor: COLORS.successBg,
+    borderColor: COLORS.successBorder,
+  },
+  bulkChipDown: {
+    backgroundColor: COLORS.dangerBg,
+    borderColor: COLORS.dangerBorder,
+  },
+  bulkChipText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    fontFamily: CURRENCY_FONT,
+  },
+  bulkChipReset: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: COLORS.neutralBg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  bulkChipResetText: {
+    fontSize: 12,
+    fontFamily: FONTS.bold,
+    color: COLORS.textSecondary,
+  },
+  cancelLinkBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: COLORS.neutralBg,
+  },
+  cancelLinkText: {
+    fontSize: 12,
+    fontFamily: FONTS.bold,
+    color: COLORS.textSecondary,
+  },
+  statusPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  statusPillOn: {
+    backgroundColor: COLORS.successBg,
+    borderColor: COLORS.successBorder,
+  },
+  statusPillOff: {
+    backgroundColor: COLORS.neutralBg,
+    borderColor: COLORS.border,
+  },
+  statusPillText: {
+    fontSize: 11,
+    fontFamily: FONTS.bold,
+  },
+  editBtnSmall: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

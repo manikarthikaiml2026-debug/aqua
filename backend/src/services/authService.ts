@@ -1,7 +1,8 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { Types } from 'mongoose';
 import { ADMIN_EMAIL_SET, env } from '../config/env';
-import { User, IUser } from '../models';
+import { AuditLog, User, IUser } from '../models';
 import { sha256 } from '../utils/crypto';
 import { AppError } from '../utils/errors';
 
@@ -106,4 +107,46 @@ export async function refreshSession(refreshToken: string) {
 
 export async function logout(userId: string): Promise<void> {
   await User.findByIdAndUpdate(userId, { $set: { refreshTokenHash: null } });
+}
+
+export async function changePassword(params: {
+  userId: string;
+  currentPassword: string;
+  newPassword: string;
+}) {
+  const user = await User.findById(params.userId);
+  if (!user || !user.isActive || user.role !== 'admin') {
+    throw new AppError(404, 'Admin account not found', 'USER_NOT_FOUND');
+  }
+
+  const validCurrent = await bcrypt.compare(params.currentPassword, user.passwordHash);
+  if (!validCurrent) {
+    throw new AppError(400, 'Current password is incorrect', 'INVALID_CURRENT_PASSWORD');
+  }
+
+  if (params.newPassword === params.currentPassword) {
+    throw new AppError(
+      400,
+      'New password must be different from current password',
+      'PASSWORD_UNCHANGED'
+    );
+  }
+
+  user.passwordHash = await bcrypt.hash(params.newPassword, 12);
+  const tokens = issueTokens(user);
+  user.refreshTokenHash = sha256(tokens.refreshToken);
+  await user.save();
+
+  await AuditLog.create({
+    adminId: new Types.ObjectId(String(user._id)),
+    entityType: 'auth',
+    entityId: String(user._id),
+    action: 'CHANGE_PASSWORD',
+    summary: `Admin password changed for ${user.email || user.name}`,
+  });
+
+  return {
+    user: sanitizeUser(user),
+    ...tokens,
+  };
 }

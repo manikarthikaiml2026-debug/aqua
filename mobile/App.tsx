@@ -1,13 +1,22 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  PlusJakartaSans_400Regular,
+  PlusJakartaSans_500Medium,
+  PlusJakartaSans_600SemiBold,
+  PlusJakartaSans_700Bold,
+  PlusJakartaSans_800ExtraBold,
+  useFonts,
+} from '@expo-google-fonts/plus-jakarta-sans';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { apiClient, readCache, setAuthTokens, writeCache } from './src/api/client';
 import { AuthModal } from './src/components/AuthModal';
 import { BuyersModal } from './src/components/BuyersModal';
 import { AdminSection, DrawerMenu } from './src/components/DrawerMenu';
+import { AquaLoader } from './src/components/Motion';
 import { TopBar } from './src/components/TopBar';
 import { getLocalizedText, loadSavedLanguage, setAppLanguage } from './src/i18n';
 import { AdminWorkspace } from './src/screens/AdminWorkspace';
@@ -27,6 +36,13 @@ const AUTH_STORAGE_KEY = 'aquaprice:auth';
 
 export default function App() {
   const { t } = useTranslation();
+  const [fontsLoaded] = useFonts({
+    PlusJakartaSans_400Regular,
+    PlusJakartaSans_500Medium,
+    PlusJakartaSans_600SemiBold,
+    PlusJakartaSans_700Bold,
+    PlusJakartaSans_800ExtraBold,
+  });
   const [booting, setBooting] = useState(true);
   const [language, setLanguage] = useState<SupportedLanguage>('en');
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -36,8 +52,8 @@ export default function App() {
 
   const [prices, setPrices] = useState<PriceItem[]>([]);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
-  const [analyticsRange, setAnalyticsRange] = useState<AnalyticsRange>('10d');
-  const [selectedCounts, setSelectedCounts] = useState<number[]>([100, 90, 80]);
+  const [analyticsRange, setAnalyticsRange] = useState<AnalyticsRange>('1m');
+  const [selectedCount, setSelectedCount] = useState<number>(100);
   const [analytics, setAnalytics] = useState<PriceAnalyticsPayload | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const analyticsCache = useRef<Map<string, PriceAnalyticsPayload>>(new Map());
@@ -61,12 +77,12 @@ export default function App() {
     async (
       catId: string,
       range: AnalyticsRange,
-      counts: number[],
+      count: number,
       startDate?: string,
       endDate?: string,
       bypassCache = false
     ) => {
-      const cacheKey = `${catId}:${range}:${counts.join(',')}:${startDate || ''}:${endDate || ''}`;
+      const cacheKey = `${catId}:${range}:${count}:${startDate || ''}:${endDate || ''}`;
       if (!bypassCache && analyticsCache.current.has(cacheKey)) {
         setAnalytics(analyticsCache.current.get(cacheKey)!);
         return;
@@ -77,7 +93,7 @@ export default function App() {
         const params = new URLSearchParams({
           categoryId: catId,
           range,
-          counts: counts.join(','),
+          counts: String(count),
         });
         if (range === 'date' && startDate) {
           params.set('date', startDate);
@@ -90,12 +106,12 @@ export default function App() {
         );
         analyticsCache.current.set(cacheKey, res.data);
         setAnalytics(res.data);
-        if (range === '10d') {
-          await writeCache(`analytics10d:${catId}`, res.data);
+        if (range === '1m') {
+          await writeCache(`analytics1m:${catId}`, res.data);
         }
       } catch {
-        if (range === '10d') {
-          const cached = await readCache<PriceAnalyticsPayload>(`analytics10d:${catId}`);
+        if (range === '1m') {
+          const cached = await readCache<PriceAnalyticsPayload>(`analytics1m:${catId}`);
           if (cached) setAnalytics(cached);
         }
       } finally {
@@ -106,13 +122,23 @@ export default function App() {
   );
 
   const fetchCategoryData = useCallback(
-    async (category: CategoryItem | null, counts: number[], forceRefresh = false) => {
+    async (category: CategoryItem | null, count: number, forceRefresh = false) => {
       try {
         const catId = category?._id;
         if (forceRefresh) analyticsCache.current.clear();
 
-        const [priceRes, buyersRes] = await Promise.all([
-          catId && category?.type === 'price_list'
+        const isPriceCat = Boolean(catId && category?.type === 'price_list');
+        const analyticsParams = isPriceCat
+          ? new URLSearchParams({
+              categoryId: catId!,
+              range: '1m',
+              counts: String(count),
+            }).toString()
+          : '';
+
+        // Fetch prices, buyers, AND default 1-month analytics IN PARALLEL (eliminates 1 full round-trip!)
+        const [priceRes, buyersRes, analyticsRes] = await Promise.all([
+          isPriceCat
             ? apiClient.get<{ data: { items: PriceItem[]; updatedAt: string | null } }>(
                 `/prices?categoryId=${catId}`
               )
@@ -123,48 +149,60 @@ export default function App() {
               defaultWhatsapp: { number?: string; defaultMessage?: string } | null;
             };
           }>(catId ? `/buyers?categoryId=${catId}` : '/buyers'),
+          isPriceCat
+            ? apiClient
+                .get<{ data: PriceAnalyticsPayload }>(`/prices/analytics?${analyticsParams}`)
+                .catch(() => null)
+            : Promise.resolve(null),
         ]);
 
         if (priceRes && catId) {
           setPrices(priceRes.data.items);
           setUpdatedAt(priceRes.data.updatedAt);
-          await writeCache(`prices:${catId}`, priceRes.data);
-          const customRangeCounts = priceRes.data.items
-            .filter((p) => p.countLabel?.includes('-') || p.count === 30)
-            .map((p) => p.count);
-          const effectiveCounts = Array.from(new Set([...counts, ...customRangeCounts])).sort(
-            (a, b) => b - a
-          );
-          if (effectiveCounts.join(',') !== counts.join(',')) {
-            setSelectedCounts(effectiveCounts);
+          writeCache(`prices:${catId}`, priceRes.data).catch(() => {});
+
+          const sortedCounts = [...priceRes.data.items]
+            .map((p) => p.count)
+            .sort((a, b) => b - a);
+          const effectiveCount =
+            sortedCounts.includes(count) ? count : sortedCounts[0] ?? count;
+          if (effectiveCount !== count) {
+            setSelectedCount(effectiveCount);
+            await fetchAnalyticsForRange(
+              catId,
+              '1m',
+              effectiveCount,
+              undefined,
+              undefined,
+              forceRefresh
+            );
+          } else if (analyticsRes) {
+            const cacheKey = `${catId}:1m:${count}::`;
+            analyticsCache.current.set(cacheKey, analyticsRes.data);
+            setAnalytics(analyticsRes.data);
+            writeCache(`analytics1m:${catId}`, analyticsRes.data).catch(() => {});
+          } else {
+            const cachedAnalytics = await readCache<PriceAnalyticsPayload>(`analytics1m:${catId}`);
+            if (cachedAnalytics) setAnalytics(cachedAnalytics);
           }
-          // Default 10-day analytics ONLY on initial load (other ranges lazy-loaded on click)
-          await fetchAnalyticsForRange(
-            catId,
-            '10d',
-            effectiveCounts,
-            undefined,
-            undefined,
-            forceRefresh
-          );
-          setAnalyticsRange('10d');
+          setAnalyticsRange('1m');
         }
         setBuyers(buyersRes.data.buyers);
         setDefaultWhatsapp(buyersRes.data.defaultWhatsapp);
-        await writeCache(`buyers:${catId || 'all'}`, buyersRes.data);
+        writeCache(`buyers:${catId || 'all'}`, buyersRes.data).catch(() => {});
         setOfflineMode(false);
       } catch {
         setOfflineMode(true);
         const catId = category?._id;
         if (catId) {
-          const cachedPrices = await readCache<{ items: PriceItem[]; updatedAt: string | null }>(
-            `prices:${catId}`
-          );
+          const [cachedPrices, cachedAnalytics] = await Promise.all([
+            readCache<{ items: PriceItem[]; updatedAt: string | null }>(`prices:${catId}`),
+            readCache<PriceAnalyticsPayload>(`analytics1m:${catId}`),
+          ]);
           if (cachedPrices) {
             setPrices(cachedPrices.items);
             setUpdatedAt(cachedPrices.updatedAt);
           }
-          const cachedAnalytics = await readCache<PriceAnalyticsPayload>(`analytics10d:${catId}`);
           if (cachedAnalytics) setAnalytics(cachedAnalytics);
         }
         const cachedBuyers = await readCache<{
@@ -191,29 +229,33 @@ export default function App() {
           catRes.data[0] ||
           null;
         setActiveCategory(nextActive);
-        await fetchCategoryData(nextActive, selectedCounts, forceRefresh);
+        await fetchCategoryData(nextActive, selectedCount, forceRefresh);
       } catch {
         const cachedCats = await readCache<CategoryItem[]>('categories');
         if (cachedCats && cachedCats.length > 0) {
           setCategories(cachedCats);
           const nextActive = cachedCats[0];
           setActiveCategory(nextActive);
-          await fetchCategoryData(nextActive, selectedCounts, false);
+          await fetchCategoryData(nextActive, selectedCount, false);
         }
         setOfflineMode(true);
       }
     },
-    [activeCategory, fetchCategoryData, selectedCounts]
+    [activeCategory, fetchCategoryData, selectedCount]
   );
 
   useEffect(() => {
     async function bootstrap() {
-      const savedLang = await loadSavedLanguage();
+      // Load language, saved session, and cached categories in parallel for instant startup
+      const [savedLang, rawAuth, cachedCats] = await Promise.all([
+        loadSavedLanguage(),
+        AsyncStorage.getItem(AUTH_STORAGE_KEY).catch(() => null),
+        readCache<CategoryItem[]>('categories'),
+      ]);
       setLanguage(savedLang);
 
-      try {
-        const rawAuth = await AsyncStorage.getItem(AUTH_STORAGE_KEY);
-        if (rawAuth) {
+      if (rawAuth) {
+        try {
           const parsed = JSON.parse(rawAuth) as {
             user: AuthUser;
             accessToken: string;
@@ -221,11 +263,43 @@ export default function App() {
           };
           setAuthTokens(parsed.accessToken, parsed.refreshToken);
           setUser(parsed.user);
+        } catch {
+          // Ignore corrupt saved session
         }
-      } catch {
-        // Ignore corrupt saved session
       }
 
+      // Cache-first: show cached prices instantly on return visits, then refresh live in background
+      if (cachedCats && cachedCats.length > 0) {
+        const firstCat = cachedCats[0];
+        setCategories(cachedCats);
+        setActiveCategory(firstCat);
+        const [cachedPrices, cachedBuyers, cachedAnalytics] = await Promise.all([
+          readCache<{ items: PriceItem[]; updatedAt: string | null }>(`prices:${firstCat._id}`),
+          readCache<{
+            buyers: BuyerItem[];
+            defaultWhatsapp: { number?: string; defaultMessage?: string } | null;
+          }>(`buyers:${firstCat._id}`),
+          readCache<PriceAnalyticsPayload>(`analytics1m:${firstCat._id}`),
+        ]);
+        if (cachedPrices) {
+          setPrices(cachedPrices.items);
+          setUpdatedAt(cachedPrices.updatedAt);
+        }
+        if (cachedBuyers) {
+          setBuyers(cachedBuyers.buyers);
+          setDefaultWhatsapp(cachedBuyers.defaultWhatsapp);
+        }
+        if (cachedAnalytics) {
+          setAnalytics(cachedAnalytics);
+        }
+        if (cachedPrices || cachedBuyers) {
+          setBooting(false);
+          loadCategoriesAndData(false).catch(() => {});
+          return;
+        }
+      }
+
+      // Cold first launch (no cache): keep animated AquaLoader visible until live data arrives
       await loadCategoriesAndData();
       setBooting(false);
     }
@@ -241,7 +315,7 @@ export default function App() {
 
   const handleSelectCategory = async (cat: CategoryItem) => {
     setActiveCategory(cat);
-    await fetchCategoryData(cat, selectedCounts);
+    await fetchCategoryData(cat, selectedCount);
   };
 
   const handleSelectAnalyticsRange = async (
@@ -251,23 +325,17 @@ export default function App() {
   ) => {
     setAnalyticsRange(range);
     if (activeCategory?._id) {
-      await fetchAnalyticsForRange(activeCategory._id, range, selectedCounts, startDate, endDate);
+      await fetchAnalyticsForRange(activeCategory._id, range, selectedCount, startDate, endDate);
     }
   };
 
-  const handleToggleCount = async (count: number) => {
-    const exists = selectedCounts.includes(count);
-    let next = exists
-      ? selectedCounts.filter((c) => c !== count)
-      : [...selectedCounts, count];
-    if (next.length === 0) next = [count];
-    next.sort((a, b) => b - a);
-    setSelectedCounts(next);
+  const handleSelectCount = async (count: number) => {
+    setSelectedCount(count);
     if (activeCategory?._id) {
       await fetchAnalyticsForRange(
         activeCategory._id,
         analyticsRange,
-        next,
+        count,
         analytics?.meta.startDate,
         analytics?.meta.endDate
       );
@@ -323,16 +391,15 @@ export default function App() {
           user={user}
         />
 
-        {booting ? (
-          <View style={styles.center}>
-            <ActivityIndicator size="large" color={COLORS.primary} />
-          </View>
+        {booting || !fontsLoaded ? (
+          <AquaLoader />
         ) : user?.role === 'admin' ? (
           <AdminWorkspace
             categories={categories}
             activeTab={adminTab}
             onChangeTab={setAdminTab}
             onRefreshPublicData={() => loadCategoriesAndData(true)}
+            onAuthTokensUpdated={handleAuthSuccess}
           />
         ) : (
           <FarmerWorkspace
@@ -343,10 +410,11 @@ export default function App() {
             analytics={analytics}
             analyticsRange={analyticsRange}
             analyticsLoading={analyticsLoading}
-            selectedCounts={selectedCounts}
+            selectedCount={selectedCount}
             onSelectAnalyticsRange={handleSelectAnalyticsRange}
-            onToggleCount={handleToggleCount}
+            onSelectCount={handleSelectCount}
             buyers={buyers}
+            defaultWhatsapp={defaultWhatsapp}
             offlineMode={offlineMode}
             refreshing={refreshing}
             onRefresh={async () => {

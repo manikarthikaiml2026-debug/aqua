@@ -43,6 +43,8 @@ export class ApiError extends Error {
   }
 }
 
+const REQUEST_TIMEOUT_MS = 12000;
+
 async function rawFetch<T>(path: string, init: RequestInit = {}, retryOn401 = true): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -53,10 +55,24 @@ async function rawFetch<T>(path: string, init: RequestInit = {}, retryOn401 = tr
     headers.Authorization = `Bearer ${inMemoryAccessToken}`;
   }
 
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    headers,
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      headers,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new ApiError(408, 'Request timed out. Please check your connection.', 'TIMEOUT');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+  }
 
   if (res.status === 401 && retryOn401 && inMemoryRefreshToken && !path.startsWith('/auth/')) {
     const refreshed = await tryRefreshToken();

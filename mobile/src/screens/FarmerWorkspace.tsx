@@ -6,19 +6,20 @@ import {
   Alert,
   Image,
   Linking,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import ViewShot, { ViewShotRef } from 'react-native-view-shot';
 import { apiClient } from '../api/client';
 import { CalculatorView } from '../components/CalculatorView';
 import { CountAnalyticsSection } from '../components/CountAnalyticsSection';
+import { FadeInView, PulseDot, ScalePressable } from '../components/Motion';
 import { getLocalizedText } from '../i18n';
-import { COLORS, CURRENCY_FONT, formatINR } from '../theme';
+import { COLORS, CURRENCY_FONT, FONTS, formatINR, LAYOUT, SHADOW, SHADOW_STRONG } from '../theme';
 import {
   AnalyticsRange,
   BuyerItem,
@@ -27,6 +28,8 @@ import {
   PriceItem,
   SupportedLanguage,
 } from '../types';
+import { formatDateDMY } from '../utils/dateFormat';
+import { shareRateCardOnWeb } from '../utils/shareRateCardWeb';
 
 interface FarmerWorkspaceProps {
   activeCategory: CategoryItem | null;
@@ -36,14 +39,15 @@ interface FarmerWorkspaceProps {
   analytics: PriceAnalyticsPayload | null;
   analyticsRange: AnalyticsRange;
   analyticsLoading: boolean;
-  selectedCounts: number[];
+  selectedCount: number;
   onSelectAnalyticsRange: (
     range: AnalyticsRange,
     customStart?: string,
     customEnd?: string
   ) => void;
-  onToggleCount: (count: number) => void;
+  onSelectCount: (count: number) => void;
   buyers: BuyerItem[];
+  defaultWhatsapp?: { number?: string; defaultMessage?: string } | null;
   offlineMode: boolean;
   refreshing: boolean;
   onRefresh: () => void;
@@ -58,10 +62,11 @@ export function FarmerWorkspace({
   analytics,
   analyticsRange,
   analyticsLoading,
-  selectedCounts,
+  selectedCount,
   onSelectAnalyticsRange,
-  onToggleCount,
+  onSelectCount,
   buyers,
+  defaultWhatsapp,
   offlineMode,
   refreshing,
   onRefresh,
@@ -75,6 +80,35 @@ export function FarmerWorkspace({
     : t('liveRates');
 
   const handleShareScreenshot = async () => {
+    if (Platform.OS === 'web') {
+      try {
+        const result = await shareRateCardOnWeb({
+          title:
+            !activeCategory || activeCategory.slug === 'prawns-buyers'
+              ? t('prawnsPriceLive')
+              : categoryTitle,
+          updatedAt,
+          prices,
+          appName: t('appName'),
+          whatsappNumber: defaultWhatsapp?.number,
+        });
+        if (result === 'downloaded') {
+          if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+            window.alert('Rate card image downloaded! You can now share it on WhatsApp or anywhere.');
+          } else {
+            Alert.alert('Downloaded', 'Rate card image downloaded.');
+          }
+        }
+      } catch {
+        if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+          window.alert('Could not generate the rate card image. Please try again.');
+        } else {
+          Alert.alert('Share failed', 'Could not capture price screenshot.');
+        }
+      }
+      return;
+    }
+
     try {
       const uri = await rateCardRef.current?.capture?.();
       if (!uri) {
@@ -102,8 +136,8 @@ export function FarmerWorkspace({
         categoryId: activeCategory?._id,
         buyerId: buyer._id,
       })
-      .catch(() => {});
-    await Linking.openURL(`tel:${buyer.phone.replace(/[^+\d]/g, '')}`).catch(() => {});
+      .catch(() => { });
+    await Linking.openURL(`tel:${buyer.phone.replace(/[^+\d]/g, '')}`).catch(() => { });
   };
 
   const quickWhatsappBuyer = async (buyer: BuyerItem) => {
@@ -113,278 +147,548 @@ export function FarmerWorkspace({
         categoryId: activeCategory?._id,
         buyerId: buyer._id,
       })
-      .catch(() => {});
+      .catch(() => { });
     const digits = buyer.whatsappNumber.replace(/\D/g, '');
     const msg = t('interestMessage', { category: categoryTitle });
-    await Linking.openURL(`https://wa.me/${digits}?text=${encodeURIComponent(msg)}`).catch(() => {});
+    await Linking.openURL(`https://wa.me/${digits}?text=${encodeURIComponent(msg)}`).catch(() => { });
   };
 
   return (
     <ScrollView
-      contentContainerStyle={styles.scroll}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+      contentContainerStyle={styles.scrollOuter}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={onRefresh}
+          tintColor={COLORS.primary}
+          colors={[COLORS.primary, COLORS.accent]}
+        />
+      }
     >
-      {offlineMode && (
-        <View style={styles.offlineBanner}>
-          <Ionicons name="cloud-offline-outline" size={16} color={COLORS.warning} />
-          <Text style={styles.offlineText}>{t('offlineNotice')}</Text>
-        </View>
-      )}
-
-      {activeCategory?.type === 'calculator' ? (
-        <CalculatorView />
-      ) : activeCategory?.type === 'buyers' ? (
-        <View style={{ gap: 10 }}>
-          <Text style={styles.sectionHeading}>{categoryTitle}</Text>
-          {buyers.length === 0 ? (
-            <View style={styles.card}>
-              <Text style={styles.muted}>{t('noBuyers')}</Text>
+      <View style={styles.inner}>
+        {offlineMode && (
+          <FadeInView delay={0}>
+            <View style={styles.offlineBanner}>
+              <Ionicons name="cloud-offline-outline" size={16} color={COLORS.warning} />
+              <Text style={styles.offlineText}>{t('offlineNotice')}</Text>
             </View>
-          ) : (
-            buyers.map((buyer) => (
-              <View key={buyer._id} style={styles.card}>
-                <Text style={styles.buyerName}>{buyer.name}</Text>
-                {buyer.note ? <Text style={styles.buyerNote}>{buyer.note}</Text> : null}
-                <Text style={styles.address}>
-                  {t('buyerAddress')}: {buyer.address}
-                </Text>
-                <View style={styles.actionRow}>
-                  <TouchableOpacity
-                    style={[styles.smallBtn, { backgroundColor: COLORS.call }]}
-                    onPress={() => quickCallBuyer(buyer)}
-                  >
-                    <Ionicons name="call" size={15} color="#FFFFFF" />
-                    <Text style={styles.smallBtnText}>{t('callBuyer')}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.smallBtn, { backgroundColor: COLORS.whatsapp }]}
-                    onPress={() => quickWhatsappBuyer(buyer)}
-                  >
-                    <Ionicons name="logo-whatsapp" size={16} color="#FFFFFF" />
-                    <Text style={styles.smallBtnText}>{t('whatsappBuyer')}</Text>
-                  </TouchableOpacity>
+          </FadeInView>
+        )}
+
+        {activeCategory?.type === 'calculator' ? (
+          <FadeInView delay={40}>
+            <CalculatorView />
+          </FadeInView>
+        ) : activeCategory?.type === 'buyers' ? (
+          <View style={{ gap: 12 }}>
+            <FadeInView delay={0}>
+              <Text style={styles.sectionHeading}>{categoryTitle}</Text>
+            </FadeInView>
+            {buyers.length === 0 ? (
+              <FadeInView delay={60}>
+                <View style={styles.card}>
+                  <Text style={styles.muted}>{t('noBuyers')}</Text>
                 </View>
-              </View>
-            ))
-          )}
-        </View>
-      ) : (
-        <View style={{ gap: 12 }}>
-          <ViewShot
-            ref={rateCardRef}
-            options={{ format: 'png', quality: 0.95 }}
-            style={styles.rateCard}
-          >
-            <View style={styles.rateCardHeader}>
-              <View style={{ flex: 1, paddingRight: 8 }}>
-                <Text style={styles.rateCardTitle}>
-                  {!activeCategory || activeCategory.slug === 'prawns-buyers'
-                    ? t('prawnsPriceLive')
-                    : categoryTitle}
-                </Text>
-                <Text style={styles.rateCardDate}>
-                  {t('updatedAt')}:{' '}
-                  {updatedAt ? new Date(updatedAt).toLocaleDateString('en-GB') : new Date().toLocaleDateString('en-GB')}
-                </Text>
-              </View>
-              <View style={styles.brandRow}>
-                <Image source={require('../../assets/logo.jpg')} style={styles.brandLogo} />
-                <Text style={styles.brandTag}>{t('appName')}</Text>
-              </View>
-            </View>
-
-            <View style={styles.tableHeader}>
-              <Text style={[styles.th, { flex: 1.2 }]}>{t('countLabel')}</Text>
-              <Text style={[styles.th, { flex: 1, textAlign: 'right' }]}>{t('priceLabel')}</Text>
-              <Text style={[styles.th, { flex: 0.9, textAlign: 'right' }]}>{t('changeLabel')}</Text>
-            </View>
-
-            {[...prices]
-              .sort((a, b) => b.count - a.count)
-              .map((item) => {
-              const delta = item.previousPrice ? item.price - item.previousPrice : 0;
-              const trendColor =
-                delta > 0
-                  ? COLORS.success
-                  : delta < 0
-                    ? COLORS.danger
-                    : COLORS.primaryDark;
-              return (
-                <TouchableOpacity
-                  key={item._id}
-                  style={styles.tableRow}
-                  onPress={() => onOpenSellModal(item.count)}
-                >
-                  <Text style={[styles.tdCount, { flex: 1.2 }]} numberOfLines={1}>
-                    {item.countLabel || (item.count === 30 ? '20-30' : item.count)} Count
-                  </Text>
-                  <Text style={[styles.tdPrice, { flex: 1, textAlign: 'right', color: trendColor }]}>
-                    {formatINR(item.price)}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.tdDelta,
-                      {
-                        flex: 0.9,
-                        textAlign: 'right',
-                        color:
-                          delta > 0
-                            ? COLORS.success
-                            : delta < 0
-                              ? COLORS.danger
-                              : COLORS.textMuted,
-                      },
-                    ]}
-                  >
-                    {delta > 0
-                      ? `▲ +${formatINR(delta)}`
-                      : delta < 0
-                        ? `▼ -${formatINR(Math.abs(delta))}`
-                        : `— ${formatINR(0)}`}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ViewShot>
-
-          <View style={styles.ctaRow}>
-            <TouchableOpacity style={styles.sellBtn} onPress={() => onOpenSellModal()}>
-              <Ionicons name="cash-outline" size={19} color="#FFFFFF" />
-              <Text style={styles.sellBtnText}>{t('sellNow')}</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.shareBtn} onPress={handleShareScreenshot}>
-              <Ionicons name="share-social-outline" size={18} color={COLORS.primaryDark} />
-              <Text style={styles.shareBtnText}>{t('sharePriceCard')}</Text>
-            </TouchableOpacity>
+              </FadeInView>
+            ) : (
+              buyers.map((buyer, idx) => (
+                <FadeInView key={buyer._id} delay={Math.min(idx * 55, 320)}>
+                  <View style={styles.card}>
+                    <View style={styles.buyerHeader}>
+                      <View style={styles.buyerAvatar}>
+                        <Ionicons name="business-outline" size={19} color={COLORS.primary} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.buyerName}>{buyer.name}</Text>
+                        {buyer.note ? <Text style={styles.buyerNote}>{buyer.note}</Text> : null}
+                      </View>
+                    </View>
+                    <View style={styles.addressRow}>
+                      <Ionicons name="location-outline" size={15} color={COLORS.textMuted} />
+                      <Text style={styles.address}>{buyer.address}</Text>
+                    </View>
+                    <View style={styles.actionRow}>
+                      <ScalePressable
+                        style={[styles.smallBtn, { backgroundColor: COLORS.call }]}
+                        onPress={() => quickCallBuyer(buyer)}
+                        scaleTo={0.96}
+                      >
+                        <Ionicons name="call" size={15} color="#FFFFFF" />
+                        <Text style={styles.smallBtnText}>{t('callBuyer')}</Text>
+                      </ScalePressable>
+                      <ScalePressable
+                        style={[styles.smallBtn, { backgroundColor: COLORS.whatsapp }]}
+                        onPress={() => quickWhatsappBuyer(buyer)}
+                        scaleTo={0.96}
+                      >
+                        <Ionicons name="logo-whatsapp" size={16} color="#FFFFFF" />
+                        <Text style={styles.smallBtnText}>{t('whatsappBuyer')}</Text>
+                      </ScalePressable>
+                    </View>
+                  </View>
+                </FadeInView>
+              ))
+            )}
           </View>
+        ) : (
+          <View style={{ gap: 14 }}>
+            <FadeInView delay={20}>
+              <ViewShot
+                ref={rateCardRef}
+                options={{ format: 'png', quality: 0.95 }}
+                style={styles.rateCard}
+              >
+                <View style={styles.rateCardAccentStrip} />
+                <View style={styles.rateCardHeader}>
+                  <View style={{ flex: 1, paddingRight: 10 }}>
+                    <View style={styles.liveRow}>
+                      <View style={styles.livePill}>
+                        <PulseDot color={COLORS.success} size={6} />
+                        <Text style={styles.livePillText}>{t('liveBadge')}</Text>
+                      </View>
+                      <Text style={styles.rateCardDate}>
+                        {formatDateDMY(updatedAt || new Date())}
+                      </Text>
+                    </View>
+                    <Text style={styles.rateCardTitle}>
+                      {!activeCategory || activeCategory.slug === 'prawns-buyers'
+                        ? t('prawnsPriceLive')
+                        : categoryTitle}
+                    </Text>
+                  </View>
+                  <View style={styles.brandRow}>
+                    <Image source={require('../../assets/logo.jpg')} style={styles.brandLogo} />
+                    <Text style={styles.brandTag}>{t('appName')}</Text>
+                  </View>
+                </View>
 
-          <CountAnalyticsSection
-            analytics={analytics}
-            activeRange={analyticsRange}
-            selectedCounts={selectedCounts}
-            loading={analyticsLoading}
-            onSelectRange={onSelectAnalyticsRange}
-            onToggleCount={onToggleCount}
-          />
-        </View>
-      )}
+                <View style={styles.tableHeader}>
+                  <Text style={[styles.th, { flex: 1.2 }]}>{t('countLabel')}</Text>
+                  <Text style={[styles.th, { flex: 1, textAlign: 'right' }]}>{t('priceLabel')}</Text>
+                  <Text style={[styles.th, { flex: 1, textAlign: 'right' }]}>{t('changeLabel')}</Text>
+                </View>
+
+                {[...prices]
+                  .sort((a, b) => b.count - a.count)
+                  .map((item, idx, arr) => {
+                    const delta = item.previousPrice ? item.price - item.previousPrice : 0;
+                    const trendColor =
+                      delta > 0
+                        ? COLORS.success
+                        : delta < 0
+                          ? COLORS.danger
+                          : COLORS.primaryDark;
+                    const badgeBg =
+                      delta > 0
+                        ? COLORS.successBg
+                        : delta < 0
+                          ? COLORS.dangerBg
+                          : COLORS.neutralBg;
+                    const badgeBorder =
+                      delta > 0
+                        ? COLORS.successBorder
+                        : delta < 0
+                          ? COLORS.dangerBorder
+                          : COLORS.divider;
+                    const badgeTextColor =
+                      delta > 0
+                        ? COLORS.success
+                        : delta < 0
+                          ? COLORS.danger
+                          : COLORS.textMuted;
+
+                    return (
+                      <ScalePressable
+                        key={item._id}
+                        style={[
+                          styles.tableRow,
+                          idx % 2 === 1 && styles.tableRowAlt,
+                          idx === arr.length - 1 && { borderBottomWidth: 0 },
+                        ]}
+                        onPress={() => onOpenSellModal(item.count)}
+                        scaleTo={0.985}
+                      >
+                        <View style={{ flex: 1.2 }}>
+                          <Text style={styles.tdCount} numberOfLines={1}>
+                            {item.countLabel || (item.count === 30 ? '20-30' : item.count)} Count
+                          </Text>
+                        </View>
+                        <Text
+                          style={[
+                            styles.tdPrice,
+                            { flex: 1, textAlign: 'right', color: trendColor },
+                          ]}
+                        >
+                          {formatINR(item.price)}
+                        </Text>
+                        <View style={{ flex: 1, alignItems: 'flex-end' }}>
+                          <View
+                            style={[
+                              styles.deltaBadge,
+                              { backgroundColor: badgeBg, borderColor: badgeBorder },
+                            ]}
+                          >
+                            <Text style={[styles.tdDelta, { color: badgeTextColor }]}>
+                              {delta > 0
+                                ? `▲ +${formatINR(delta)}`
+                                : delta < 0
+                                  ? `▼ -${formatINR(Math.abs(delta))}`
+                                  : `— ${formatINR(0)}`}
+                            </Text>
+                          </View>
+                        </View>
+                      </ScalePressable>
+                    );
+                  })}
+
+                {/* Branded footer for WhatsApp / social rate-card screenshots */}
+                <View style={styles.rateCardFooter}>
+                  <View style={styles.footerBrand}>
+                    <Image source={require('../../assets/logo.jpg')} style={styles.footerLogo} />
+                    <Text style={styles.footerTitle}>{t('appName')}</Text>
+                  </View>
+                  <View style={styles.footerRight}>
+                    {defaultWhatsapp?.number ? (
+                      <View style={styles.footerWaBadge}>
+                        <Ionicons name="logo-whatsapp" size={12} color="#FFFFFF" />
+                        <Text style={styles.footerWaText}>
+                          +{defaultWhatsapp.number.replace(/\D/g, '')}
+                        </Text>
+                      </View>
+                    ) : null}
+                    <Text style={styles.footerDate}>{formatDateDMY(updatedAt || new Date())}</Text>
+                  </View>
+                </View>
+              </ViewShot>
+            </FadeInView>
+
+            <FadeInView delay={90}>
+              <View style={styles.ctaRow}>
+                <ScalePressable
+                  style={styles.sellBtn}
+                  onPress={() => onOpenSellModal()}
+                  scaleTo={0.96}
+                >
+                  <Ionicons name="cash-outline" size={18} color="#FFFFFF" />
+                  <Text style={styles.sellBtnText}>{t('sellNow')}</Text>
+                </ScalePressable>
+
+                <ScalePressable
+                  style={styles.shareBtn}
+                  onPress={handleShareScreenshot}
+                  scaleTo={0.96}
+                >
+                  <Ionicons name="share-social-outline" size={18} color={COLORS.primaryDark} />
+                  <Text style={styles.shareBtnText}>{t('sharePriceCard')}</Text>
+                </ScalePressable>
+              </View>
+            </FadeInView>
+
+            <FadeInView delay={150}>
+              <CountAnalyticsSection
+                analytics={analytics}
+                activeRange={analyticsRange}
+                selectedCount={selectedCount}
+                categoryId={activeCategory?._id}
+                loading={analyticsLoading}
+                onSelectRange={onSelectAnalyticsRange}
+                onSelectCount={onSelectCount}
+              />
+            </FadeInView>
+          </View>
+        )}
+      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: { padding: 12, paddingBottom: 32 },
+  scrollOuter: {
+    padding: 14,
+    paddingBottom: 44,
+    alignItems: 'center',
+  },
+  inner: {
+    width: '100%',
+    maxWidth: LAYOUT.maxWidth,
+    gap: 14,
+  },
   offlineBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: COLORS.primaryLight,
-    padding: 10,
-    borderRadius: 10,
-    marginBottom: 10,
+    backgroundColor: COLORS.warningBg,
+    borderWidth: 1,
+    borderColor: COLORS.warningBorder,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
   },
-  offlineText: { fontSize: 12, fontWeight: '600', color: COLORS.warning },
-  sectionHeading: { fontSize: 16, fontWeight: '700', color: COLORS.text, marginTop: 4 },
+  offlineText: { fontSize: 12.5, fontFamily: FONTS.semiBold, color: COLORS.warning },
+  sectionHeading: {
+    fontSize: 18,
+    fontFamily: FONTS.extraBold,
+    color: COLORS.text,
+    marginTop: 4,
+    letterSpacing: -0.2,
+  },
   rateCard: {
     backgroundColor: COLORS.card,
-    borderRadius: 14,
-    padding: 14,
+    borderRadius: 20,
+    padding: 16,
     borderWidth: 1,
     borderColor: COLORS.border,
+    overflow: 'hidden',
+    ...SHADOW,
+  },
+  rateCardAccentStrip: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 4,
+    backgroundColor: COLORS.accent,
   },
   rateCardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 10,
+    marginTop: 4,
+    marginBottom: 14,
   },
-  rateCardTitle: { fontSize: 16, fontWeight: '800', color: COLORS.text, flexShrink: 1 },
-  rateCardDate: { fontSize: 12, color: COLORS.textMuted, marginTop: 2 },
+  liveRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 5,
+  },
+  livePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: COLORS.successBg,
+    borderWidth: 1,
+    borderColor: COLORS.successBorder,
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+    borderRadius: 20,
+  },
+  livePillText: {
+    fontSize: 10,
+    fontFamily: FONTS.extraBold,
+    color: COLORS.success,
+    letterSpacing: 0.6,
+  },
+  rateCardTitle: {
+    fontSize: 18,
+    fontFamily: FONTS.extraBold,
+    color: COLORS.text,
+    flexShrink: 1,
+    letterSpacing: -0.3,
+  },
+  rateCardDate: {
+    fontSize: 12.5,
+    color: COLORS.primaryDark,
+    fontFamily: FONTS.bold,
+  },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    backgroundColor: COLORS.surface,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.divider,
   },
   brandLogo: {
     width: 26,
     height: 26,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: COLORS.border,
+    borderRadius: 7,
   },
   brandTag: {
-    backgroundColor: COLORS.primaryLight,
     color: COLORS.primaryDark,
-    fontWeight: '800',
+    fontFamily: FONTS.extraBold,
     fontSize: 11,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
   },
   tableHeader: {
     flexDirection: 'row',
-    paddingVertical: 8,
-    borderBottomWidth: 1.5,
-    borderBottomColor: COLORS.border,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    backgroundColor: COLORS.surface,
+    borderRadius: 10,
+    marginBottom: 4,
   },
-  th: { fontSize: 12, fontWeight: '700', color: COLORS.textMuted },
+  th: {
+    fontSize: 10.5,
+    fontFamily: FONTS.bold,
+    color: COLORS.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
   tableRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 11,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.surface,
+    borderBottomColor: COLORS.divider,
+    borderRadius: 6,
   },
-  tdCount: { fontSize: 14, fontWeight: '700', color: COLORS.text },
-  tdPrice: { fontSize: 18, fontWeight: '700', color: COLORS.primaryDark, fontFamily: CURRENCY_FONT },
-  tdDelta: { fontSize: 12.5, fontWeight: '700', fontFamily: CURRENCY_FONT },
+  tableRowAlt: {
+    backgroundColor: 'rgba(245, 249, 252, 0.6)',
+  },
+  tdCount: { fontSize: 14.5, fontFamily: FONTS.bold, color: COLORS.text },
+  tdPrice: {
+    fontSize: 17.5,
+    fontWeight: '700',
+    color: COLORS.primaryDark,
+    fontFamily: CURRENCY_FONT,
+  },
+  deltaBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  tdDelta: { fontSize: 11.5, fontWeight: '700', fontFamily: CURRENCY_FONT },
   ctaRow: { flexDirection: 'row', gap: 10 },
   sellBtn: {
-    flex: 1,
+    flex: 1.15,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    backgroundColor: COLORS.accent,
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    borderRadius: 12,
+    gap: 8,
+    backgroundColor: COLORS.primary,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    ...SHADOW_STRONG,
   },
-  sellBtnText: { color: '#FFFFFF', fontWeight: '800', fontSize: 14, flexShrink: 1, textAlign: 'center' },
+  sellBtnText: {
+    color: '#FFFFFF',
+    fontFamily: FONTS.bold,
+    fontSize: 14,
+    flexShrink: 1,
+    textAlign: 'center',
+  },
   shareBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    backgroundColor: COLORS.primaryLight,
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    borderRadius: 12,
+    gap: 7,
+    backgroundColor: COLORS.card,
+    borderWidth: 1.2,
+    borderColor: COLORS.border,
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    ...SHADOW,
   },
-  shareBtnText: { color: COLORS.primaryDark, fontWeight: '700', fontSize: 12.5, flexShrink: 1, textAlign: 'center' },
+  shareBtnText: {
+    color: COLORS.primaryDark,
+    fontFamily: FONTS.bold,
+    fontSize: 13.5,
+    flexShrink: 1,
+    textAlign: 'center',
+  },
   card: {
     backgroundColor: COLORS.card,
-    borderRadius: 14,
-    padding: 14,
+    borderRadius: 18,
+    padding: 16,
     borderWidth: 1,
     borderColor: COLORS.border,
-    gap: 6,
+    gap: 10,
+    ...SHADOW,
   },
-  buyerName: { fontSize: 16, fontWeight: '700', color: COLORS.text, flexShrink: 1 },
-  buyerNote: { fontSize: 12, fontWeight: '600', color: COLORS.primaryDark, flexShrink: 1 },
-  address: { fontSize: 13, color: COLORS.textMuted, flexShrink: 1 },
-  muted: { fontSize: 13, color: COLORS.textMuted },
-  actionRow: { flexDirection: 'row', gap: 10, marginTop: 6 },
+  buyerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  buyerAvatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    backgroundColor: COLORS.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  buyerName: { fontSize: 16, fontFamily: FONTS.bold, color: COLORS.text, flexShrink: 1 },
+  buyerNote: { fontSize: 12, fontFamily: FONTS.semiBold, color: COLORS.accent, flexShrink: 1 },
+  addressRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  address: { fontSize: 13, fontFamily: FONTS.medium, color: COLORS.textMuted, flex: 1 },
+  muted: { fontSize: 13, fontFamily: FONTS.medium, color: COLORS.textMuted },
+  actionRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
   smallBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 10,
-    borderRadius: 10,
+    paddingVertical: 12,
+    borderRadius: 12,
   },
-  smallBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
+  smallBtnText: { color: '#FFFFFF', fontFamily: FONTS.bold, fontSize: 14 },
+  rateCardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: COLORS.primary,
+    marginTop: 12,
+    marginHorizontal: -16,
+    marginBottom: -16,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+  },
+  footerBrand: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 1,
+  },
+  footerLogo: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+  },
+  footerTitle: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontFamily: FONTS.extraBold,
+    letterSpacing: 0.2,
+  },
+  footerTagline: {
+    color: '#CBE7F5',
+    fontSize: 10,
+    fontFamily: FONTS.medium,
+  },
+  footerRight: {
+    alignItems: 'flex-end',
+    gap: 2,
+  },
+  footerWaBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.whatsapp,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 8,
+  },
+  footerWaText: {
+    color: '#FFFFFF',
+    fontSize: 10.5,
+    fontFamily: FONTS.bold,
+  },
+  footerDate: {
+    color: '#CBE7F5',
+    fontSize: 10,
+    fontFamily: FONTS.semiBold,
+  },
 });

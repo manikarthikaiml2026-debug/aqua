@@ -13,6 +13,7 @@ import {
   User,
 } from '../models';
 import * as analyticsService from '../services/analyticsService';
+import * as authService from '../services/authService';
 import * as priceService from '../services/priceService';
 import { AppError } from '../utils/errors';
 import { paginateModel, parsePagination } from '../utils/pagination';
@@ -141,6 +142,7 @@ const bulkPriceSchema = z.object({
   categoryId: z.string().min(1),
   region: z.string().trim().optional(),
   unit: z.string().trim().optional(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   items: z
     .array(
       z.object({
@@ -158,6 +160,23 @@ router.put('/prices/bulk', validate(bulkPriceSchema), async (req, res, next) => 
     const result = await priceService.bulkUpdatePrices({
       adminId: req.user!.sub,
       ...req.body,
+    });
+    res.json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/prices/:categoryId/:count', async (req, res, next) => {
+  try {
+    const categoryId = String(req.params.categoryId ?? '');
+    const countVal = Number(req.params.count);
+    const region = typeof req.query.region === 'string' ? req.query.region : undefined;
+    const result = await priceService.deletePriceCount({
+      adminId: req.user!.sub,
+      categoryId,
+      count: countVal,
+      region,
     });
     res.json({ success: true, data: result });
   } catch (err) {
@@ -463,6 +482,31 @@ router.put('/settings/whatsapp', validate(whatsappConfigSchema), async (req, res
     });
 
     res.json({ success: true, data: doc?.value });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Admin Password Change
+// ---------------------------------------------------------------------------
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required').max(128),
+  newPassword: z
+    .string()
+    .min(8, 'New password must be at least 8 characters')
+    .max(128),
+});
+
+router.put('/settings/password', validate(changePasswordSchema), async (req, res, next) => {
+  try {
+    const result = await authService.changePassword({
+      userId: req.user!.sub,
+      currentPassword: req.body.currentPassword,
+      newPassword: req.body.newPassword,
+    });
+    res.json({ success: true, data: result });
   } catch (err) {
     next(err);
   }

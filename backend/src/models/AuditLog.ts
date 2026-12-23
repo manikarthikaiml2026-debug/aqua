@@ -1,6 +1,6 @@
 import mongoose, { Schema, Document, Types } from 'mongoose';
 
-export type AuditEntityType = 'price' | 'buyer' | 'category' | 'whatsapp_config';
+export type AuditEntityType = 'price' | 'buyer' | 'category' | 'whatsapp_config' | 'auth';
 
 export interface IAuditLog extends Document {
   adminId: Types.ObjectId;
@@ -17,7 +17,7 @@ const auditLogSchema = new Schema<IAuditLog>(
     adminId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     entityType: {
       type: String,
-      enum: ['price', 'buyer', 'category', 'whatsapp_config'],
+      enum: ['price', 'buyer', 'category', 'whatsapp_config', 'auth'],
       required: true,
     },
     entityId: { type: String },

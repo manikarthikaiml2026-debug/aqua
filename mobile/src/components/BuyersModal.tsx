@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { apiClient } from '../api/client';
-import { COLORS } from '../theme';
+import { COLORS, FONTS, LAYOUT, SHADOW_STRONG } from '../theme';
 import { BuyerItem } from '../types';
 
 interface BuyersModalProps {
@@ -46,9 +46,7 @@ export function BuyersModal({
         buyerId,
         count: selectedCount,
       })
-      .catch(() => {
-        // Non-blocking analytics
-      });
+      .catch(() => {});
   };
 
   const handleCall = async (buyer: BuyerItem) => {
@@ -88,6 +86,7 @@ export function BuyersModal({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.backdrop}>
         <View style={styles.sheet}>
+          <View style={styles.handle} />
           <View style={styles.header}>
             <View style={{ flex: 1, paddingRight: 8 }}>
               <Text style={styles.title}>{t('selectBuyers')}</Text>
@@ -97,7 +96,7 @@ export function BuyersModal({
               </Text>
             </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={22} color={COLORS.text} />
+              <Ionicons name="close" size={20} color={COLORS.textSecondary} />
             </TouchableOpacity>
           </View>
 
@@ -107,7 +106,7 @@ export function BuyersModal({
                 <Text style={styles.emptyText}>{t('noBuyers')}</Text>
                 {defaultWhatsapp?.number ? (
                   <TouchableOpacity
-                    style={[styles.actionBtn, { backgroundColor: COLORS.whatsapp, marginTop: 12 }]}
+                    style={[styles.actionBtn, { backgroundColor: COLORS.whatsapp, marginTop: 12, paddingHorizontal: 20 }]}
                     onPress={() => handleWhatsapp(defaultWhatsapp.number!)}
                   >
                     <Ionicons name="logo-whatsapp" size={18} color="#FFFFFF" />
@@ -158,14 +157,26 @@ const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    alignItems: 'center',
+    backgroundColor: 'rgba(8, 39, 68, 0.52)',
   },
   sheet: {
+    width: '100%',
+    maxWidth: LAYOUT.maxWidth,
     backgroundColor: COLORS.card,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     maxHeight: '82%',
-    paddingBottom: 20,
+    paddingBottom: 24,
+    ...SHADOW_STRONG,
+  },
+  handle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: COLORS.border,
+    alignSelf: 'center',
+    marginTop: 10,
   },
   header: {
     flexDirection: 'row',
@@ -173,81 +184,43 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    borderBottomColor: COLORS.divider,
   },
-  title: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: COLORS.text,
-  },
-  sub: {
-    fontSize: 12,
-    color: COLORS.textMuted,
-    marginTop: 2,
-  },
+  title: { fontSize: 18, fontFamily: FONTS.extraBold, color: COLORS.text, letterSpacing: -0.2 },
+  sub: { fontSize: 12.5, fontFamily: FONTS.medium, color: COLORS.textMuted, marginTop: 2 },
   closeBtn: {
-    padding: 6,
-  },
-  list: {
-    padding: 16,
-    gap: 12,
-  },
-  emptyBox: {
-    padding: 24,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  emptyText: {
-    color: COLORS.textMuted,
-    fontSize: 14,
-    textAlign: 'center',
-  },
+  list: { padding: 16, gap: 12 },
+  emptyBox: { padding: 24, alignItems: 'center' },
+  emptyText: { color: COLORS.textMuted, fontSize: 14, textAlign: 'center' },
   buyerCard: {
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 12,
+    borderRadius: 14,
     padding: 14,
     backgroundColor: COLORS.surface,
   },
-  buyerName: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: COLORS.text,
-  },
-  buyerNote: {
-    fontSize: 12,
-    color: COLORS.primaryDark,
-    marginTop: 2,
-    fontWeight: '600',
-  },
-  addressRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 6,
-    marginTop: 8,
-  },
-  addressText: {
-    fontSize: 13,
-    color: COLORS.textMuted,
-    flex: 1,
-    flexShrink: 1,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 12,
-  },
+  buyerName: { fontSize: 16, fontFamily: FONTS.bold, color: COLORS.text },
+  buyerNote: { fontSize: 12, color: COLORS.accent, marginTop: 2, fontFamily: FONTS.semiBold },
+  addressRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 8 },
+  addressText: { fontSize: 13, fontFamily: FONTS.medium, color: COLORS.textMuted, flex: 1 },
+  actions: { flexDirection: 'row', gap: 10, marginTop: 12 },
   actionBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 10,
-    borderRadius: 10,
+    paddingVertical: 12,
+    borderRadius: 12,
   },
-  actionText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: 14,
-  },
+  actionText: { color: '#FFFFFF', fontFamily: FONTS.bold, fontSize: 14 },
 });
