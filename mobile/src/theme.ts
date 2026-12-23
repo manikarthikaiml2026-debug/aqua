@@ -12,7 +12,7 @@ export const FONTS = {
   extraBold: 'PlusJakartaSans_800ExtraBold',
 } as const;
 
-export const CURRENCY_FONT = Platform.OS === 'android' ? 'sans-serif' : FONTS.bold;
+export const CURRENCY_FONT = Platform.OS === 'android' ? 'sans-serif' : undefined;
 
 export function formatINR(amount: number | string): string {
   return `\u20B9 ${amount}`;

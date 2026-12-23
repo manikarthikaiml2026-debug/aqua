@@ -238,7 +238,6 @@ export function FarmerWorkspace({
                 options={{ format: 'png', quality: 0.95 }}
                 style={styles.rateCard}
               >
-                <View style={styles.rateCardAccentStrip} />
                 <View style={styles.rateCardHeader}>
                   <View style={{ flex: 1, paddingRight: 10 }}>
                     <View style={styles.liveRow}>
@@ -278,18 +277,19 @@ export function FarmerWorkspace({
                         : delta < 0
                           ? COLORS.danger
                           : COLORS.primaryDark;
+                    const hasChange = delta !== 0;
                     const badgeBg =
                       delta > 0
                         ? COLORS.successBg
                         : delta < 0
                           ? COLORS.dangerBg
-                          : COLORS.neutralBg;
+                          : 'transparent';
                     const badgeBorder =
                       delta > 0
                         ? COLORS.successBorder
                         : delta < 0
                           ? COLORS.dangerBorder
-                          : COLORS.divider;
+                          : 'transparent';
                     const badgeTextColor =
                       delta > 0
                         ? COLORS.success
@@ -302,7 +302,6 @@ export function FarmerWorkspace({
                         key={item._id}
                         style={[
                           styles.tableRow,
-                          idx % 2 === 1 && styles.tableRowAlt,
                           idx === arr.length - 1 && { borderBottomWidth: 0 },
                         ]}
                         onPress={() => onOpenSellModal(item.count)}
@@ -321,11 +320,11 @@ export function FarmerWorkspace({
                         >
                           {formatINR(item.price)}
                         </Text>
-                        <View style={{ flex: 1, alignItems: 'flex-end' }}>
+                        <View style={{ flex: 0.95, alignItems: 'flex-end' }}>
                           <View
                             style={[
-                              styles.deltaBadge,
-                              { backgroundColor: badgeBg, borderColor: badgeBorder },
+                              hasChange ? styles.deltaBadge : styles.deltaPlain,
+                              hasChange && { backgroundColor: badgeBg, borderColor: badgeBorder },
                             ]}
                           >
                             <Text style={[styles.tdDelta, { color: badgeTextColor }]}>
@@ -404,14 +403,14 @@ export function FarmerWorkspace({
 
 const styles = StyleSheet.create({
   scrollOuter: {
-    padding: 14,
-    paddingBottom: 44,
+    padding: 10,
+    paddingBottom: 36,
     alignItems: 'center',
   },
   inner: {
     width: '100%',
     maxWidth: LAYOUT.maxWidth,
-    gap: 14,
+    gap: 10,
   },
   offlineBanner: {
     flexDirection: 'row',
@@ -434,126 +433,116 @@ const styles = StyleSheet.create({
   },
   rateCard: {
     backgroundColor: COLORS.card,
-    borderRadius: 20,
-    padding: 16,
+    borderRadius: 16,
+    paddingHorizontal: 13,
+    paddingTop: 12,
+    paddingBottom: 12,
     borderWidth: 1,
     borderColor: COLORS.border,
     overflow: 'hidden',
     ...SHADOW,
   },
-  rateCardAccentStrip: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 4,
-    backgroundColor: COLORS.accent,
-  },
   rateCardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginTop: 4,
-    marginBottom: 14,
+    marginBottom: 9,
   },
   liveRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 5,
+    gap: 6,
+    marginBottom: 3,
   },
   livePill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: 2,
     backgroundColor: COLORS.successBg,
     borderWidth: 1,
     borderColor: COLORS.successBorder,
-    paddingHorizontal: 7,
-    paddingVertical: 1.5,
-    borderRadius: 20,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 16,
   },
   livePillText: {
-    fontSize: 10,
-    fontFamily: FONTS.extraBold,
+    fontSize: 9.5,
+    fontFamily: FONTS.bold,
     color: COLORS.success,
-    letterSpacing: 0.6,
+    letterSpacing: 0.4,
   },
   rateCardTitle: {
-    fontSize: 18,
-    fontFamily: FONTS.extraBold,
+    fontSize: 15.5,
+    fontFamily: FONTS.bold,
     color: COLORS.text,
     flexShrink: 1,
-    letterSpacing: -0.3,
+    letterSpacing: -0.15,
   },
   rateCardDate: {
-    fontSize: 12.5,
+    fontSize: 11.5,
     color: COLORS.primaryDark,
-    fontFamily: FONTS.bold,
+    fontFamily: FONTS.semiBold,
   },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
     backgroundColor: COLORS.surface,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: 12,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+    borderRadius: 9,
     borderWidth: 1,
     borderColor: COLORS.divider,
   },
   brandLogo: {
-    width: 26,
-    height: 26,
-    borderRadius: 7,
+    width: 22,
+    height: 22,
+    borderRadius: 6,
   },
   brandTag: {
     color: COLORS.primaryDark,
-    fontFamily: FONTS.extraBold,
-    fontSize: 11,
+    fontFamily: FONTS.bold,
+    fontSize: 10.5,
   },
   tableHeader: {
     flexDirection: 'row',
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    backgroundColor: COLORS.surface,
-    borderRadius: 10,
-    marginBottom: 4,
+    paddingVertical: 7,
+    paddingHorizontal: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
   },
   th: {
     fontSize: 10.5,
-    fontFamily: FONTS.bold,
+    fontFamily: FONTS.semiBold,
     color: COLORS.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   tableRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 10,
+    paddingVertical: 9,
+    paddingHorizontal: 6,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.divider,
-    borderRadius: 6,
   },
-  tableRowAlt: {
-    backgroundColor: 'rgba(245, 249, 252, 0.6)',
-  },
-  tdCount: { fontSize: 14.5, fontFamily: FONTS.bold, color: COLORS.text },
+  tdCount: { fontSize: 13.5, fontFamily: FONTS.semiBold, color: COLORS.text },
   tdPrice: {
-    fontSize: 17.5,
+    fontSize: 15.5,
     fontWeight: '700',
     color: COLORS.primaryDark,
     fontFamily: CURRENCY_FONT,
   },
   deltaBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
     borderWidth: 1,
   },
-  tdDelta: { fontSize: 11.5, fontWeight: '700', fontFamily: CURRENCY_FONT },
+  deltaPlain: {
+    paddingHorizontal: 2,
+    paddingVertical: 2,
+  },
+  tdDelta: { fontSize: 11, fontWeight: '600', fontFamily: CURRENCY_FONT },
   ctaRow: { flexDirection: 'row', gap: 10 },
   sellBtn: {
     flex: 1.15,
@@ -639,11 +628,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 10,
     backgroundColor: COLORS.primary,
-    marginTop: 12,
-    marginHorizontal: -16,
-    marginBottom: -16,
-    paddingHorizontal: 16,
-    paddingVertical: 11,
+    marginTop: 10,
+    marginHorizontal: -13,
+    marginBottom: -12,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
   },
   footerBrand: {
     flexDirection: 'row',
