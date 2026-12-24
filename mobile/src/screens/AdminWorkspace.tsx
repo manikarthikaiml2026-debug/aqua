@@ -913,19 +913,19 @@ export function AdminWorkspace({
               </View>
 
               <View style={styles.priceColHeader}>
-                <Text style={[styles.colHeaderText, { flex: 1 }]}>Count</Text>
-                <Text style={[styles.colHeaderText, { flex: 1.4 }]}>Price (₹/kg)</Text>
-                <Text style={[styles.colHeaderText, { width: 42, textAlign: 'center' }]}>Del</Text>
+                <Text style={[styles.colHeaderText, { flex: 0.9, minWidth: 0 }]}>Count</Text>
+                <Text style={[styles.colHeaderText, { flex: 1.1, minWidth: 0 }]}>Price (₹/kg)</Text>
+                <Text style={[styles.colHeaderText, { width: 38, textAlign: 'center', flexShrink: 0 }]}>Del</Text>
               </View>
 
               {priceDrafts.map((row, idx) => (
                 <View key={row.originalCount !== undefined ? `saved-${row.originalCount}` : `new-${idx}`} style={styles.priceInputRow}>
                   <TextInput
                     {...inputProps}
-                    style={[styles.input, { flex: 1 }]}
+                    style={[styles.input, styles.priceCellInput, { flex: 0.9 }]}
                     value={row.count}
                     keyboardType="default"
-                    placeholder="e.g. 100 or 20-30"
+                    placeholder="100 / 20-30"
                     onChangeText={(val) =>
                       setPriceDrafts((prev) =>
                         prev.map((r, i) => (i === idx ? { ...r, count: val } : r))
@@ -934,10 +934,10 @@ export function AdminWorkspace({
                   />
                   <TextInput
                     {...inputProps}
-                    style={[styles.input, { flex: 1.4 }]}
+                    style={[styles.input, styles.priceCellInput, { flex: 1.1 }]}
                     value={row.price}
                     keyboardType="numeric"
-                    placeholder="Price ₹/kg"
+                    placeholder="₹/kg"
                     onChangeText={(val) =>
                       setPriceDrafts((prev) =>
                         prev.map((r, i) => (i === idx ? { ...r, price: val } : r))
@@ -949,7 +949,7 @@ export function AdminWorkspace({
                     onPress={() => handleRemoveCount(row, idx)}
                     accessibilityLabel={`Remove count ${row.count}`}
                   >
-                    <Ionicons name="trash-outline" size={18} color={COLORS.danger} />
+                    <Ionicons name="trash-outline" size={17} color={COLORS.danger} />
                   </TouchableOpacity>
                 </View>
               ))}
@@ -1507,10 +1507,12 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.4,
   },
-  priceInputRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  priceInputRow: { flexDirection: 'row', gap: 8, alignItems: 'center', width: '100%' },
+  priceCellInput: { minWidth: 0 },
   removeBtn: {
-    width: 42,
-    height: 42,
+    width: 38,
+    height: 38,
+    flexShrink: 0,
     borderRadius: 10,
     backgroundColor: COLORS.dangerBg,
     borderWidth: 1,
@@ -1527,10 +1529,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   input: {
+    minWidth: 0,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: 10,
-    paddingHorizontal: 11,
+    paddingHorizontal: 10,
     paddingVertical: 9,
     fontSize: 14,
     fontWeight: '500',
@@ -1602,6 +1605,7 @@ const styles = StyleSheet.create({
   },
   passwordInput: {
     flex: 1,
+    minWidth: 0,
     fontSize: 14,
     fontFamily: FONTS.medium,
     color: COLORS.text,
