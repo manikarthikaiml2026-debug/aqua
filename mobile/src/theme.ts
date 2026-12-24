@@ -10,6 +10,7 @@ export const FONTS = {
   semiBold: 'PlusJakartaSans_600SemiBold',
   bold: 'PlusJakartaSans_700Bold',
   extraBold: 'PlusJakartaSans_800ExtraBold',
+  display: 'PlayfairDisplay_700Bold',
 } as const;
 
 export const CURRENCY_FONT = Platform.OS === 'android' ? 'sans-serif' : undefined;
@@ -19,17 +20,21 @@ export function formatINR(amount: number | string): string {
 }
 
 export const COLORS = {
+  midnight: '#05162B',
   primary: '#0B2545',
   primaryMid: '#133B6B',
   primaryDark: '#071A30',
   primaryLight: '#EFF4FA',
   accent: '#047857',
   accentSoft: '#ECFDF5',
+  ivory: '#FFFDF7',
   gold: '#B45309',
+  goldMetallic: '#D4AF37',
   goldBright: '#F59E0B',
+  goldHighlight: '#FDE68A',
   goldBg: '#FEF3C7',
   goldBorder: '#FCD34D',
-  goldSoft: '#F59E0B',
+  goldSoft: '#D4AF37',
   whatsapp: '#047857',
   call: '#0B2545',
   bg: '#F4F6F9',

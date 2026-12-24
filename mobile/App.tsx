@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { PlayfairDisplay_700Bold } from '@expo-google-fonts/playfair-display';
 import {
   PlusJakartaSans_400Regular,
   PlusJakartaSans_500Medium,
@@ -42,6 +43,7 @@ export default function App() {
     PlusJakartaSans_600SemiBold,
     PlusJakartaSans_700Bold,
     PlusJakartaSans_800ExtraBold,
+    PlayfairDisplay_700Bold,
   });
   const [booting, setBooting] = useState(true);
   const [language, setLanguage] = useState<SupportedLanguage>('en');

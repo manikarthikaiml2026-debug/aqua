@@ -17,7 +17,13 @@ import ViewShot, { ViewShotRef } from 'react-native-view-shot';
 import { apiClient } from '../api/client';
 import { CalculatorView } from '../components/CalculatorView';
 import { CountAnalyticsSection } from '../components/CountAnalyticsSection';
-import { FadeInView, PulseDot, ScalePressable } from '../components/Motion';
+import {
+  FadeInView,
+  GoldSheenOverlay,
+  PulseDot,
+  ScalePressable,
+  StaggeredRow,
+} from '../components/Motion';
 import { getLocalizedText } from '../i18n';
 import { COLORS, CURRENCY_FONT, FONTS, formatINR, LAYOUT, SHADOW, SHADOW_STRONG } from '../theme';
 import {
@@ -231,8 +237,57 @@ export function FarmerWorkspace({
             )}
           </View>
         ) : (
-          <View style={{ gap: 14 }}>
-            <FadeInView delay={20}>
+          <View style={{ gap: 10 }}>
+            {/* Royal Market Pulse Hero Strip */}
+            {prices.length > 0 && (() => {
+              const sorted = [...prices].sort((a, b) => b.price - a.price);
+              const topItem = sorted[0];
+              const upCount = prices.filter(
+                (p) => p.previousPrice > 0 && p.price > p.previousPrice
+              ).length;
+              const downCount = prices.filter(
+                (p) => p.previousPrice > 0 && p.price < p.previousPrice
+              ).length;
+              const moodText =
+                upCount > downCount
+                  ? '▲ Rising'
+                  : downCount > upCount
+                    ? '▼ Cooling'
+                    : '— Steady';
+              const moodColor =
+                upCount > downCount
+                  ? '#6EE7B7'
+                  : downCount > upCount
+                    ? '#FCA5A5'
+                    : '#FDE68A';
+              return (
+                <FadeInView delay={0}>
+                  <View style={styles.pulseCard}>
+                    <View style={styles.pulseItem}>
+                      <Text style={styles.pulseLabel}>TOP RATE</Text>
+                      <Text style={styles.pulseValue}>{formatINR(topItem.price)}</Text>
+                      <Text style={styles.pulseSub}>
+                        {topItem.countLabel || (topItem.count === 30 ? '20-30' : topItem.count)}c
+                      </Text>
+                    </View>
+                    <View style={styles.pulseDivider} />
+                    <View style={styles.pulseItem}>
+                      <Text style={styles.pulseLabel}>COUNTS</Text>
+                      <Text style={styles.pulseValue}>{prices.length}</Text>
+                      <Text style={styles.pulseSub}>Live Today</Text>
+                    </View>
+                    <View style={styles.pulseDivider} />
+                    <View style={styles.pulseItem}>
+                      <Text style={styles.pulseLabel}>MARKET</Text>
+                      <Text style={[styles.pulseMood, { color: moodColor }]}>{moodText}</Text>
+                      <Text style={styles.pulseSub}>{formatDateDMY(updatedAt || new Date())}</Text>
+                    </View>
+                  </View>
+                </FadeInView>
+              );
+            })()}
+
+            <FadeInView delay={50}>
               <ViewShot
                 ref={rateCardRef}
                 options={{ format: 'png', quality: 0.95 }}
@@ -298,45 +353,46 @@ export function FarmerWorkspace({
                           : COLORS.textMuted;
 
                     return (
-                      <ScalePressable
-                        key={item._id}
-                        style={[
-                          styles.tableRow,
-                          idx === arr.length - 1 && { borderBottomWidth: 0 },
-                        ]}
-                        onPress={() => onOpenSellModal(item.count)}
-                        scaleTo={0.985}
-                      >
-                        <View style={{ flex: 1.2 }}>
-                          <Text style={styles.tdCount} numberOfLines={1}>
-                            {item.countLabel || (item.count === 30 ? '20-30' : item.count)} Count
-                          </Text>
-                        </View>
-                        <Text
+                      <StaggeredRow key={item._id} index={idx}>
+                        <ScalePressable
                           style={[
-                            styles.tdPrice,
-                            { flex: 1, textAlign: 'right', color: trendColor },
+                            styles.tableRow,
+                            idx === arr.length - 1 && { borderBottomWidth: 0 },
                           ]}
+                          onPress={() => onOpenSellModal(item.count)}
+                          scaleTo={0.985}
                         >
-                          {formatINR(item.price)}
-                        </Text>
-                        <View style={{ flex: 0.95, alignItems: 'flex-end' }}>
-                          <View
-                            style={[
-                              hasChange ? styles.deltaBadge : styles.deltaPlain,
-                              hasChange && { backgroundColor: badgeBg, borderColor: badgeBorder },
-                            ]}
-                          >
-                            <Text style={[styles.tdDelta, { color: badgeTextColor }]}>
-                              {delta > 0
-                                ? `▲ +${formatINR(delta)}`
-                                : delta < 0
-                                  ? `▼ -${formatINR(Math.abs(delta))}`
-                                  : `— ${formatINR(0)}`}
+                          <View style={{ flex: 1.2 }}>
+                            <Text style={styles.tdCount} numberOfLines={1}>
+                              {item.countLabel || (item.count === 30 ? '20-30' : item.count)} Count
                             </Text>
                           </View>
-                        </View>
-                      </ScalePressable>
+                          <Text
+                            style={[
+                              styles.tdPrice,
+                              { flex: 1, textAlign: 'right', color: trendColor },
+                            ]}
+                          >
+                            {formatINR(item.price)}
+                          </Text>
+                          <View style={{ flex: 0.95, alignItems: 'flex-end' }}>
+                            <View
+                              style={[
+                                hasChange ? styles.deltaBadge : styles.deltaPlain,
+                                hasChange && { backgroundColor: badgeBg, borderColor: badgeBorder },
+                              ]}
+                            >
+                              <Text style={[styles.tdDelta, { color: badgeTextColor }]}>
+                                {delta > 0
+                                  ? `▲ +${formatINR(delta)}`
+                                  : delta < 0
+                                    ? `▼ -${formatINR(Math.abs(delta))}`
+                                    : `— ${formatINR(0)}`}
+                              </Text>
+                            </View>
+                          </View>
+                        </ScalePressable>
+                      </StaggeredRow>
                     );
                   })}
 
@@ -361,14 +417,15 @@ export function FarmerWorkspace({
               </ViewShot>
             </FadeInView>
 
-            <FadeInView delay={90}>
+            <FadeInView delay={110}>
               <View style={styles.ctaRow}>
                 <ScalePressable
                   style={styles.sellBtn}
                   onPress={() => onOpenSellModal()}
                   scaleTo={0.96}
                 >
-                  <Ionicons name="cash-outline" size={18} color="#FFFFFF" />
+                  <GoldSheenOverlay />
+                  <Ionicons name="cash-outline" size={18} color="#FDE68A" />
                   <Text style={styles.sellBtnText}>{t('sellNow')}</Text>
                 </ScalePressable>
 
@@ -377,7 +434,7 @@ export function FarmerWorkspace({
                   onPress={handleShareScreenshot}
                   scaleTo={0.96}
                 >
-                  <Ionicons name="share-social-outline" size={18} color={COLORS.primaryDark} />
+                  <Ionicons name="share-social-outline" size={18} color="#0B2545" />
                   <Text style={styles.shareBtnText}>{t('sharePriceCard')}</Text>
                 </ScalePressable>
               </View>
@@ -431,14 +488,56 @@ const styles = StyleSheet.create({
     marginTop: 4,
     letterSpacing: -0.2,
   },
+  pulseCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0B2545',
+    borderRadius: 14,
+    paddingVertical: 11,
+    paddingHorizontal: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(212,175,55,0.45)',
+    ...SHADOW_STRONG,
+  },
+  pulseItem: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 1,
+  },
+  pulseDivider: {
+    width: 1,
+    height: 30,
+    backgroundColor: 'rgba(253,230,138,0.28)',
+  },
+  pulseLabel: {
+    fontSize: 9,
+    fontFamily: FONTS.bold,
+    color: '#FDE68A',
+    letterSpacing: 0.7,
+  },
+  pulseValue: {
+    fontSize: 16,
+    fontWeight: '800',
+    fontFamily: CURRENCY_FONT,
+    color: '#FFFFFF',
+  },
+  pulseMood: {
+    fontSize: 13.5,
+    fontFamily: FONTS.bold,
+  },
+  pulseSub: {
+    fontSize: 9.5,
+    fontFamily: FONTS.medium,
+    color: '#CBD5E1',
+  },
   rateCard: {
     backgroundColor: COLORS.card,
     borderRadius: 16,
     paddingHorizontal: 13,
-    paddingTop: 12,
+    paddingTop: 0,
     paddingBottom: 12,
-    borderWidth: 1,
-    borderColor: COLORS.border,
+    borderWidth: 1.2,
+    borderColor: 'rgba(212,175,55,0.38)',
     overflow: 'hidden',
     ...SHADOW,
   },
@@ -446,7 +545,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 9,
+    backgroundColor: COLORS.ivory,
+    marginHorizontal: -13,
+    paddingHorizontal: 13,
+    paddingTop: 12,
+    paddingBottom: 10,
+    marginBottom: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: '#FDE68A',
   },
   liveRow: {
     flexDirection: 'row',
@@ -473,11 +579,11 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
   },
   rateCardTitle: {
-    fontSize: 15.5,
-    fontFamily: FONTS.bold,
+    fontSize: 16,
+    fontFamily: FONTS.display,
     color: '#0B2545',
     flexShrink: 1,
-    letterSpacing: -0.15,
+    letterSpacing: 0.15,
   },
   rateCardDate: {
     fontSize: 11.5,
@@ -552,9 +658,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     backgroundColor: '#047857',
+    borderWidth: 1,
+    borderColor: 'rgba(253,230,138,0.45)',
     paddingVertical: 13,
     paddingHorizontal: 14,
     borderRadius: 14,
+    overflow: 'hidden',
     ...SHADOW_STRONG,
   },
   sellBtnText: {

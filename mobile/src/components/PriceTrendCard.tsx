@@ -136,7 +136,7 @@ export function PriceTrendCard({
       {/* Deep Navy Header Band with Period Dropdown */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <Ionicons name="trending-up" size={18} color={COLORS.goldSoft} />
+          <Ionicons name="trending-up" size={18} color="#FDE68A" />
           <Text style={styles.headerTitle} numberOfLines={1}>
             {periodLabel} {t('priceTrendTitle')}
           </Text>

@@ -554,3 +554,149 @@ export function AquaLoader({ message }: { message?: string }) {
     </View>
   );
 }
+
+/**
+ * Subtle metallic gold gleam sweeping slowly along a thin crest border line.
+ */
+export function GoldShimmerLine({ height = 2.5 }: { height?: number }) {
+  const slide = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(slide, {
+          toValue: 1,
+          duration: 3200,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }),
+        Animated.delay(900),
+        Animated.timing(slide, {
+          toValue: 0,
+          duration: 0,
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [slide]);
+
+  const translateX = slide.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-180, 420],
+  });
+
+  return (
+    <View
+      style={{
+        height,
+        width: '100%',
+        backgroundColor: '#C59B27',
+        overflow: 'hidden',
+      }}
+    >
+      <Animated.View
+        style={{
+          position: 'absolute',
+          top: 0,
+          bottom: 0,
+          width: 140,
+          backgroundColor: '#FEF08A',
+          opacity: 0.72,
+          transform: [{ translateX }],
+        }}
+      />
+    </View>
+  );
+}
+
+/**
+ * Diagonal soft light-sweep overlay for primary luxury CTA buttons.
+ */
+export function GoldSheenOverlay() {
+  const sweep = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.delay(1400),
+        Animated.timing(sweep, {
+          toValue: 1,
+          duration: 1100,
+          easing: Easing.inOut(Easing.cubic),
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }),
+        Animated.delay(2200),
+        Animated.timing(sweep, {
+          toValue: 0,
+          duration: 0,
+          useNativeDriver: USE_NATIVE_DRIVER,
+        }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [sweep]);
+
+  const translateX = sweep.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-120, 260],
+  });
+
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        top: -12,
+        bottom: -12,
+        width: 52,
+        backgroundColor: 'rgba(254, 240, 138, 0.24)',
+        transform: [{ translateX }, { rotate: '22deg' }],
+      }}
+    />
+  );
+}
+
+/**
+ * Crisp micro-staggered entrance for individual table rows.
+ */
+export function StaggeredRow({
+  index,
+  children,
+}: {
+  index: number;
+  children: React.ReactNode;
+}) {
+  const opacity = useRef(new Animated.Value(0)).current;
+  const translateX = useRef(new Animated.Value(-8)).current;
+
+  useEffect(() => {
+    const delay = Math.min(index * 28, 280);
+    const anim = Animated.parallel([
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: 280,
+        delay,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: USE_NATIVE_DRIVER,
+      }),
+      Animated.timing(translateX, {
+        toValue: 0,
+        duration: 280,
+        delay,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: USE_NATIVE_DRIVER,
+      }),
+    ]);
+    anim.start();
+    return () => anim.stop();
+  }, [index, opacity, translateX]);
+
+  return (
+    <Animated.View style={{ opacity, transform: [{ translateX }] }}>
+      {children}
+    </Animated.View>
+  );
+}
