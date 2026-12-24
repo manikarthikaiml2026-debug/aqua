@@ -202,7 +202,10 @@ export function CountAnalyticsSection({
   const barRange = Math.max(1, maxBarVal - minBarBase);
   const slotW = plotW / Math.max(1, dateBars.length);
   const barW = Math.min(26, Math.max(4, slotW * 0.62));
-  const barLabelStep = Math.max(1, Math.ceil(dateBars.length / (width > 480 ? 6 : 4)));
+  const barLabelStep =
+    dateBars.length <= 8
+      ? 1
+      : Math.max(1, Math.ceil(dateBars.length / (width > 480 ? 8 : 6)));
 
   const priceSpread = linePrices.length ? Math.max(10, (maxPrice - minPrice) * 0.18) : 20;
   const minLineVal = linePrices.length ? Math.max(0, minPrice - priceSpread) : 100;
@@ -1015,22 +1018,17 @@ export function CountAnalyticsSection({
         {dateBars.length === 0 ? (
           <Text style={styles.empty}>No date-wise price records in this period.</Text>
         ) : (() => {
-          // Compute chronological carry-forward trend state (oldest -> newest)
-          // so flat days holding an increase stay green, holding a drop stay red,
-          // and initial baseline days stay ocean navy.
-          const ascBars = [...dateBars].reverse();
-          const trendByDate = new Map<string, 'up' | 'down' | 'flat'>();
-          let lastTrend: 'up' | 'down' | 'flat' = 'flat';
-          ascBars.forEach((pt, i) => {
-            if (i === 0) {
-              trendByDate.set(pt.date, 'flat');
-              return;
-            }
-            const prev = ascBars[i - 1].price;
-            if (pt.price > prev) lastTrend = 'up';
-            else if (pt.price < prev) lastTrend = 'down';
-            trendByDate.set(pt.date, lastTrend);
-          });
+          // Color bars strictly by price tier: Low (Red), Medium (Yellow/Amber), High (Green)
+          const minBarPrice = barPrices.length ? Math.min(...barPrices) : 0;
+          const maxBarPrice = barPrices.length ? Math.max(...barPrices) : 0;
+          const barPriceSpan = maxBarPrice - minBarPrice;
+          const getPriceTier = (price: number): 'low' | 'mid' | 'high' => {
+            if (barPriceSpan <= 0) return 'mid';
+            const ratio = (price - minBarPrice) / barPriceSpan;
+            if (ratio < 0.34) return 'low';
+            if (ratio < 0.67) return 'mid';
+            return 'high';
+          };
 
           const avgVal = barPrices.length
             ? Math.round(barPrices.reduce((s, p) => s + p, 0) / barPrices.length)
@@ -1042,17 +1040,17 @@ export function CountAnalyticsSection({
             <TransitionView triggerKey={`bar-${activeDisplayCount}-${activeRange}-${dateBars.length}`}>
               <Svg width="100%" height={barHeight} viewBox={`0 0 ${width} ${barHeight}`}>
                 <Defs>
-                  <LinearGradient id="barGradUp" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor="#16A34A" stopOpacity="1" />
-                    <Stop offset="1" stopColor="#15803D" stopOpacity="0.82" />
+                  <LinearGradient id="barGradHigh" x1="0" y1="0" x2="0" y2="1">
+                    <Stop offset="0" stopColor="#22C55E" stopOpacity="1" />
+                    <Stop offset="1" stopColor="#15803D" stopOpacity="0.86" />
                   </LinearGradient>
-                  <LinearGradient id="barGradDown" x1="0" y1="0" x2="0" y2="1">
+                  <LinearGradient id="barGradMid" x1="0" y1="0" x2="0" y2="1">
+                    <Stop offset="0" stopColor="#FACC15" stopOpacity="1" />
+                    <Stop offset="1" stopColor="#D97706" stopOpacity="0.9" />
+                  </LinearGradient>
+                  <LinearGradient id="barGradLow" x1="0" y1="0" x2="0" y2="1">
                     <Stop offset="0" stopColor="#EF4444" stopOpacity="1" />
-                    <Stop offset="1" stopColor="#DC2626" stopOpacity="0.84" />
-                  </LinearGradient>
-                  <LinearGradient id="barGradFlat" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor="#0284C7" stopOpacity="0.96" />
-                    <Stop offset="1" stopColor="#0D3B66" stopOpacity="0.88" />
+                    <Stop offset="1" stopColor="#DC2626" stopOpacity="0.86" />
                   </LinearGradient>
                 </Defs>
 
@@ -1087,18 +1085,16 @@ export function CountAnalyticsSection({
 
                 {/* Subtle average reference line */}
                 {avgY !== null && avgY > padTop + 8 && avgY < padTop + barPlotH - 8 && (
-                  <>
-                    <Line
-                      x1={padLeft}
-                      y1={avgY}
-                      x2={width - padRight}
-                      y2={avgY}
-                      stroke="#64748B"
-                      strokeWidth="1"
-                      strokeDasharray="2 3"
-                      opacity={0.55}
-                    />
-                  </>
+                  <Line
+                    x1={padLeft}
+                    y1={avgY}
+                    x2={width - padRight}
+                    y2={avgY}
+                    stroke="#64748B"
+                    strokeWidth="1"
+                    strokeDasharray="2 3"
+                    opacity={0.55}
+                  />
                 )}
 
                 {dateBars.map((pt, idx) => {
@@ -1108,19 +1104,19 @@ export function CountAnalyticsSection({
                   const y = padTop + barPlotH - h;
                   const isSelected = selectedBarPoint?.date === pt.date;
                   const showTick = idx % barLabelStep === 0 || idx === dateBars.length - 1;
-                  const trend = trendByDate.get(pt.date) ?? 'flat';
+                  const tier = getPriceTier(pt.price);
                   const gradFill =
-                    trend === 'up'
-                      ? 'url(#barGradUp)'
-                      : trend === 'down'
-                        ? 'url(#barGradDown)'
-                        : 'url(#barGradFlat)';
+                    tier === 'high'
+                      ? 'url(#barGradHigh)'
+                      : tier === 'low'
+                        ? 'url(#barGradLow)'
+                        : 'url(#barGradMid)';
                   const labelColor =
-                    trend === 'up'
+                    tier === 'high'
                       ? '#15803D'
-                      : trend === 'down'
-                        ? '#DC2626'
-                        : COLORS.primaryDark;
+                      : tier === 'low'
+                        ? '#B91C1C'
+                        : '#B45309';
                   const priceLabelStep =
                     dateBars.length <= (width > 480 ? 12 : 8)
                       ? 1
@@ -1128,6 +1124,7 @@ export function CountAnalyticsSection({
                   const showPriceLabel = !selectedBarDate
                     ? idx % priceLabelStep === 0 || idx === 0
                     : isSelected;
+                  const tickFontSize = dateBars.length >= 7 && width < 400 ? '7.2' : '8.5';
 
                   return (
                     <React.Fragment key={pt.date}>
@@ -1188,7 +1185,7 @@ export function CountAnalyticsSection({
                         <SvgText
                           x={x + barW / 2}
                           y={barHeight - 6}
-                          fontSize="8.5"
+                          fontSize={tickFontSize}
                           fontWeight={isSelected ? '700' : '500'}
                           fill={isSelected ? COLORS.primaryDark : COLORS.textMuted}
                           textAnchor="middle"
@@ -1224,19 +1221,19 @@ export function CountAnalyticsSection({
                 })() : null}
               </Svg>
 
-              {/* Clean Trend Legend + Avg Strip */}
+              {/* Clean Price-Tier Legend + Avg Strip */}
               <View style={styles.barLegendRow}>
                 <View style={styles.barLegendItem}>
-                  <View style={[styles.legendDot, { backgroundColor: UP_COLOR }]} />
-                  <Text style={styles.barLegendText}>Up</Text>
+                  <View style={[styles.legendDot, { backgroundColor: '#DC2626' }]} />
+                  <Text style={styles.barLegendText}>Low</Text>
                 </View>
                 <View style={styles.barLegendItem}>
-                  <View style={[styles.legendDot, { backgroundColor: DOWN_COLOR }]} />
-                  <Text style={styles.barLegendText}>Down</Text>
+                  <View style={[styles.legendDot, { backgroundColor: '#EAB308' }]} />
+                  <Text style={styles.barLegendText}>Medium</Text>
                 </View>
                 <View style={styles.barLegendItem}>
-                  <View style={[styles.legendDot, { backgroundColor: COLORS.primary }]} />
-                  <Text style={styles.barLegendText}>Base</Text>
+                  <View style={[styles.legendDot, { backgroundColor: '#16A34A' }]} />
+                  <Text style={styles.barLegendText}>High</Text>
                 </View>
                 {avgVal > 0 ? (
                   <View style={styles.avgPill}>
