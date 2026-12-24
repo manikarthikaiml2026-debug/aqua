@@ -1595,26 +1595,28 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 10,
-    backgroundColor: COLORS.primaryLight,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
     alignItems: 'center',
     justifyContent: 'center',
   },
   heading: {
     fontSize: 15,
     fontFamily: FONTS.bold,
-    color: '#0A3A68',
+    color: '#0B2545',
     letterSpacing: -0.1,
   },
   subHeading: {
     fontSize: 14,
     fontFamily: FONTS.bold,
-    color: '#0A3A68',
+    color: '#0B2545',
     letterSpacing: -0.1,
   },
   metaText: {
     fontSize: 12,
     fontFamily: FONTS.semiBold,
-    color: '#0284C7',
+    color: '#B45309',
     marginTop: 1,
   },
   filterGrid: {
@@ -1913,8 +1915,10 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   brandTag: {
-    backgroundColor: COLORS.primaryLight,
-    color: COLORS.primaryDark,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    color: '#92400E',
     fontWeight: '800',
     fontSize: 11,
     paddingHorizontal: 8,
@@ -1950,7 +1954,7 @@ const styles = StyleSheet.create({
   th: {
     fontSize: 10.5,
     fontFamily: FONTS.bold,
-    color: '#0284C7',
+    color: '#B45309',
     textTransform: 'uppercase',
     letterSpacing: 0.45,
   },
@@ -1964,13 +1968,13 @@ const styles = StyleSheet.create({
   },
   tdCount: {
     fontSize: 13.5,
-    fontFamily: FONTS.semiBold,
-    color: '#0F3D6E',
+    fontFamily: FONTS.bold,
+    color: '#0B2545',
   },
   tdPrice: {
     fontSize: 15.5,
     fontWeight: '700',
-    color: '#0369A1',
+    color: '#047857',
     fontFamily: CURRENCY_FONT,
   },
   tdDate: {
@@ -2001,7 +2005,7 @@ const styles = StyleSheet.create({
   chipText: {
     fontSize: 12,
     fontFamily: FONTS.bold,
-    color: '#0F4C81',
+    color: '#0B2545',
   },
   chipTextActive: {
     color: '#FFFFFF',
@@ -2024,8 +2028,8 @@ const styles = StyleSheet.create({
   },
   tickerLabel: {
     fontSize: 12,
-    fontFamily: FONTS.semiBold,
-    color: '#0369A1',
+    fontFamily: FONTS.bold,
+    color: '#B45309',
     letterSpacing: 0.15,
   },
   tickerPriceRow: {
@@ -2039,7 +2043,7 @@ const styles = StyleSheet.create({
     fontSize: 19,
     fontWeight: '700',
     fontFamily: CURRENCY_FONT,
-    color: '#0A3A68',
+    color: '#047857',
   },
   deltaChip: {
     paddingHorizontal: 8,

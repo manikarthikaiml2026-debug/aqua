@@ -273,10 +273,10 @@ export function FarmerWorkspace({
                     const delta = item.previousPrice ? item.price - item.previousPrice : 0;
                     const trendColor =
                       delta > 0
-                        ? COLORS.success
+                        ? '#059669'
                         : delta < 0
                           ? COLORS.danger
-                          : '#0369A1';
+                          : '#047857';
                     const hasChange = delta !== 0;
                     const badgeBg =
                       delta > 0
@@ -475,25 +475,25 @@ const styles = StyleSheet.create({
   rateCardTitle: {
     fontSize: 15.5,
     fontFamily: FONTS.bold,
-    color: '#0A3A68',
+    color: '#0B2545',
     flexShrink: 1,
     letterSpacing: -0.15,
   },
   rateCardDate: {
     fontSize: 11.5,
-    color: '#0369A1',
-    fontFamily: FONTS.semiBold,
+    color: '#B45309',
+    fontFamily: FONTS.bold,
   },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: COLORS.surface,
+    backgroundColor: '#FFFBEB',
     paddingHorizontal: 7,
     paddingVertical: 4,
     borderRadius: 9,
     borderWidth: 1,
-    borderColor: COLORS.divider,
+    borderColor: '#FCD34D',
   },
   brandLogo: {
     width: 22,
@@ -501,7 +501,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   brandTag: {
-    color: COLORS.primaryDark,
+    color: '#92400E',
     fontFamily: FONTS.bold,
     fontSize: 10.5,
   },
@@ -509,14 +509,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     paddingVertical: 7,
     paddingHorizontal: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    borderBottomWidth: 1.5,
+    borderBottomColor: '#FDE68A',
   },
   th: {
     fontSize: 10.5,
     fontFamily: FONTS.bold,
-    color: '#0284C7',
-    letterSpacing: 0.3,
+    color: '#B45309',
+    letterSpacing: 0.35,
   },
   tableRow: {
     flexDirection: 'row',
@@ -526,11 +526,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: COLORS.divider,
   },
-  tdCount: { fontSize: 13.5, fontFamily: FONTS.semiBold, color: '#0F3D6E' },
+  tdCount: { fontSize: 13.5, fontFamily: FONTS.bold, color: '#0B2545' },
   tdPrice: {
     fontSize: 15.5,
     fontWeight: '700',
-    color: '#0369A1',
+    color: '#047857',
     fontFamily: CURRENCY_FONT,
   },
   deltaBadge: {
@@ -551,8 +551,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: COLORS.primary,
-    paddingVertical: 14,
+    backgroundColor: '#047857',
+    paddingVertical: 13,
     paddingHorizontal: 14,
     borderRadius: 14,
     ...SHADOW_STRONG,

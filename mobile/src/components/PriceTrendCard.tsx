@@ -188,8 +188,8 @@ export function PriceTrendCard({
               <View style={styles.mainRow}>
                 {/* TODAY */}
                 <View style={styles.priceCol}>
-                  <Text style={styles.colLabel}>{t('todayLabel')}</Text>
-                  <Text style={[styles.priceValue, { color: COLORS.primaryDark }]}>
+                  <Text style={[styles.colLabel, { color: '#B45309' }]}>{t('todayLabel')}</Text>
+                  <Text style={[styles.priceValue, { color: '#047857' }]}>
                     {todayPrice !== null ? `${formatINR(todayPrice)}/kg` : '—'}
                   </Text>
                   {todayBar?.latestDate ? (

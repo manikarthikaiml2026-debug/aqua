@@ -159,9 +159,9 @@ const styles = StyleSheet.create({
     letterSpacing: -0.1,
   },
   subtitle: {
-    color: '#BAE6FD',
+    color: '#FDE68A',
     fontSize: 11,
-    fontFamily: FONTS.medium,
+    fontFamily: FONTS.semiBold,
   },
   accountPill: {
     flexDirection: 'row',
@@ -203,7 +203,7 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.semiBold,
   },
   langTextActive: {
-    color: '#0A3A68',
+    color: '#0B2545',
     fontFamily: FONTS.bold,
   },
 });
