@@ -44,7 +44,7 @@ const DOWN_COLOR = '#DC2626';
 const FLAT_COLOR = '#0D3B66';
 const COMPARE_A_COLOR = '#0D3B66';
 const COMPARE_B_COLOR = '#0284C7';
-const PERIOD_OPTIONS: Array<'1m' | '1y'> = ['1m', '1y'];
+const PERIOD_OPTIONS: Array<'7d' | '1m' | '1y'> = ['7d', '1m', '1y'];
 
 function formatDefaultCount(count: number): string {
   if (count === 30) return '20-30';
@@ -174,8 +174,13 @@ export function CountAnalyticsSection({
     ? `${formatChartDateDM(analytics.meta.startDate)} – ${formatChartDateDM(analytics.meta.endDate)}`
     : '';
 
-  const activePeriodKey: '1m' | '1y' = activeRange === '1y' ? '1y' : '1m';
-  const periodActive = !showCustomInputs && !showDateInput && !compareOpen && (activeRange === '1m' || activeRange === '1y');
+  const activePeriodKey: '7d' | '1m' | '1y' =
+    activeRange === '7d' ? '7d' : activeRange === '1y' ? '1y' : '1m';
+  const periodActive =
+    !showCustomInputs &&
+    !showDateInput &&
+    !compareOpen &&
+    (activeRange === '7d' || activeRange === '1m' || activeRange === '1y');
 
   const handleChartLayout = (e: LayoutChangeEvent) => {
     const w = Math.floor(e.nativeEvent.layout.width);
@@ -200,12 +205,14 @@ export function CountAnalyticsSection({
   const minBarBase = barPrices.length ? Math.max(0, Math.min(...barPrices) * 0.85) : 0;
   const maxBarVal = barPrices.length ? Math.max(...barPrices) * 1.06 : 500;
   const barRange = Math.max(1, maxBarVal - minBarBase);
-  const slotW = plotW / Math.max(1, dateBars.length);
-  const barW = Math.min(26, Math.max(4, slotW * 0.62));
-  const barLabelStep =
-    dateBars.length <= 8
-      ? 1
-      : Math.max(1, Math.ceil(dateBars.length / (width > 480 ? 8 : 6)));
+  // Fixed comfortable slot width so bar spacing stays identical even as dates grow
+  const yAxisW = 50;
+  const visibleBarW = Math.max(220, width - yAxisW);
+  const MIN_BAR_SLOT = 48;
+  const barSvgW = Math.max(visibleBarW, dateBars.length * MIN_BAR_SLOT + 12);
+  const barPlotW = barSvgW - 12;
+  const slotW = barPlotW / Math.max(1, dateBars.length);
+  const barW = Math.min(26, Math.max(18, slotW * 0.56));
 
   const priceSpread = linePrices.length ? Math.max(10, (maxPrice - minPrice) * 0.18) : 20;
   const minLineVal = linePrices.length ? Math.max(0, minPrice - priceSpread) : 100;
@@ -281,7 +288,7 @@ export function CountAnalyticsSection({
     }
   };
 
-  const handlePickPeriod = (range: '1m' | '1y') => {
+  const handlePickPeriod = (range: '7d' | '1m' | '1y') => {
     setPeriodMenuOpen(false);
     setCompareOpen(false);
     setShowCustomInputs(false);
@@ -431,10 +438,10 @@ export function CountAnalyticsSection({
           {loading ? <ActivityIndicator size="small" color={COLORS.accent} /> : null}
         </View>
 
-        {/* Balanced 2x2 Filter Grid: Col 1 (1 Month / Search Date), Col 2 (Compare / Custom) */}
+        {/* Balanced 2x2 Filter Grid: Row 1 (Period / Search Date), Row 2 (Compare / Custom) */}
         <View style={styles.filterGrid}>
           <View style={styles.filterGridRow}>
-            {/* Col 1, Row 1: Period Dropdown (1 Month / 1 Year) */}
+            {/* Row 1, Left: Period Dropdown (1 Week / 1 Month / 1 Year) */}
             <TouchableOpacity
               onPress={() => setPeriodMenuOpen(true)}
               style={[styles.filterPill, styles.filterPillHalf, periodActive && styles.filterPillActive]}
@@ -455,24 +462,7 @@ export function CountAnalyticsSection({
               />
             </TouchableOpacity>
 
-            {/* Col 2, Row 1: Compare Button */}
-            <TouchableOpacity
-              onPress={handleToggleCompare}
-              style={[styles.filterPill, styles.filterPillHalf, compareOpen && styles.filterPillAccent]}
-            >
-              <Ionicons
-                name="git-compare-outline"
-                size={14}
-                color={compareOpen ? '#FFFFFF' : COLORS.accent}
-              />
-              <Text style={[styles.filterPillText, compareOpen && styles.filterPillTextActive]} numberOfLines={1}>
-                {t('compare')}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.filterGridRow}>
-            {/* Col 1, Row 2: Search Date */}
+            {/* Row 1, Right: Search Date */}
             <TouchableOpacity
               onPress={handleOpenSearchDate}
               style={[styles.filterPill, styles.filterPillHalf, showDateInput && styles.filterPillActive]}
@@ -486,8 +476,25 @@ export function CountAnalyticsSection({
                 {t('range_date')}
               </Text>
             </TouchableOpacity>
+          </View>
 
-            {/* Col 2, Row 2: Custom Range */}
+          <View style={styles.filterGridRow}>
+            {/* Row 2, Left: Compare Button */}
+            <TouchableOpacity
+              onPress={handleToggleCompare}
+              style={[styles.filterPill, styles.filterPillHalf, compareOpen && styles.filterPillAccent]}
+            >
+              <Ionicons
+                name="git-compare-outline"
+                size={14}
+                color={compareOpen ? '#FFFFFF' : COLORS.accent}
+              />
+              <Text style={[styles.filterPillText, compareOpen && styles.filterPillTextActive]} numberOfLines={1}>
+                {t('compare')}
+              </Text>
+            </TouchableOpacity>
+
+            {/* Row 2, Right: Custom Range */}
             <TouchableOpacity
               onPress={handleOpenCustom}
               style={[styles.filterPill, styles.filterPillHalf, showCustomInputs && styles.filterPillActive]}
@@ -1038,40 +1045,183 @@ export function CountAnalyticsSection({
 
           return (
             <TransitionView triggerKey={`bar-${activeDisplayCount}-${activeRange}-${dateBars.length}`}>
-              <Svg width="100%" height={barHeight} viewBox={`0 0 ${width} ${barHeight}`}>
-                <Defs>
-                  <LinearGradient id="barGradHigh" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor="#22C55E" stopOpacity="1" />
-                    <Stop offset="1" stopColor="#15803D" stopOpacity="0.86" />
-                  </LinearGradient>
-                  <LinearGradient id="barGradMid" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor="#FACC15" stopOpacity="1" />
-                    <Stop offset="1" stopColor="#D97706" stopOpacity="0.9" />
-                  </LinearGradient>
-                  <LinearGradient id="barGradLow" x1="0" y1="0" x2="0" y2="1">
-                    <Stop offset="0" stopColor="#EF4444" stopOpacity="1" />
-                    <Stop offset="1" stopColor="#DC2626" stopOpacity="0.86" />
-                  </LinearGradient>
-                </Defs>
+              {/* Horizontally scrollable bars with fixed right-side Y-axis */}
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={barSvgW > visibleBarW}
+                  style={{ flex: 1 }}
+                  contentContainerStyle={{ width: barSvgW }}
+                >
+                  <Svg width={barSvgW} height={barHeight} viewBox={`0 0 ${barSvgW} ${barHeight}`}>
+                    <Defs>
+                      <LinearGradient id="barGradHigh" x1="0" y1="0" x2="0" y2="1">
+                        <Stop offset="0" stopColor="#22C55E" stopOpacity="1" />
+                        <Stop offset="1" stopColor="#15803D" stopOpacity="0.86" />
+                      </LinearGradient>
+                      <LinearGradient id="barGradMid" x1="0" y1="0" x2="0" y2="1">
+                        <Stop offset="0" stopColor="#FACC15" stopOpacity="1" />
+                        <Stop offset="1" stopColor="#D97706" stopOpacity="0.9" />
+                      </LinearGradient>
+                      <LinearGradient id="barGradLow" x1="0" y1="0" x2="0" y2="1">
+                        <Stop offset="0" stopColor="#EF4444" stopOpacity="1" />
+                        <Stop offset="1" stopColor="#DC2626" stopOpacity="0.86" />
+                      </LinearGradient>
+                    </Defs>
 
-                {/* Horizontal gridlines + grounded baseline floor */}
-                {[0, 0.33, 0.66, 1].map((frac) => {
-                  const y = padTop + frac * barPlotH;
-                  const labelVal = Math.round(maxBarVal - frac * barRange);
-                  const isFloor = frac === 1;
-                  return (
-                    <React.Fragment key={frac}>
+                    {/* Horizontal gridlines + grounded baseline floor */}
+                    {[0, 0.33, 0.66, 1].map((frac) => {
+                      const y = padTop + frac * barPlotH;
+                      const isFloor = frac === 1;
+                      return (
+                        <Line
+                          key={frac}
+                          x1={0}
+                          y1={y}
+                          x2={barSvgW}
+                          y2={y}
+                          stroke={isFloor ? '#CBD5E1' : '#E6EEF5'}
+                          strokeWidth={isFloor ? 1.2 : 1}
+                          strokeDasharray={isFloor ? undefined : '4 4'}
+                        />
+                      );
+                    })}
+
+                    {/* Subtle average reference line */}
+                    {avgY !== null && avgY > padTop + 8 && avgY < padTop + barPlotH - 8 && (
                       <Line
-                        x1={padLeft}
-                        y1={y}
-                        x2={width - padRight}
-                        y2={y}
-                        stroke={isFloor ? '#CBD5E1' : '#E6EEF5'}
-                        strokeWidth={isFloor ? 1.2 : 1}
-                        strokeDasharray={isFloor ? undefined : '4 4'}
+                        x1={0}
+                        y1={avgY}
+                        x2={barSvgW}
+                        y2={avgY}
+                        stroke="#64748B"
+                        strokeWidth="1"
+                        strokeDasharray="2 3"
+                        opacity={0.55}
                       />
+                    )}
+
+                    {dateBars.map((pt, idx) => {
+                      const slotX = 6 + idx * slotW;
+                      const x = slotX + (slotW - barW) / 2;
+                      const h = Math.max(6, ((pt.price - minBarBase) / barRange) * barPlotH);
+                      const y = padTop + barPlotH - h;
+                      const isSelected = selectedBarPoint?.date === pt.date;
+                      const tier = getPriceTier(pt.price);
+                      const gradFill =
+                        tier === 'high'
+                          ? 'url(#barGradHigh)'
+                          : tier === 'low'
+                            ? 'url(#barGradLow)'
+                            : 'url(#barGradMid)';
+                      const labelColor =
+                        tier === 'high'
+                          ? '#15803D'
+                          : tier === 'low'
+                            ? '#B91C1C'
+                            : '#B45309';
+
+                      return (
+                        <React.Fragment key={pt.date}>
+                          <Rect
+                            x={slotX}
+                            y={0}
+                            width={slotW}
+                            height={barHeight}
+                            fill="transparent"
+                            onPress={() => setSelectedBarDate((prev) => (prev === pt.date ? null : pt.date))}
+                          />
+                          {isSelected && (
+                            <Rect
+                              x={slotX + 2}
+                              y={padTop - 2}
+                              width={Math.max(6, slotW - 4)}
+                              height={barPlotH + 2}
+                              rx={5}
+                              fill={COLORS.primaryLight}
+                              opacity={0.75}
+                            />
+                          )}
+                          <Rect
+                            x={x}
+                            y={y}
+                            width={barW}
+                            height={h}
+                            rx={Math.min(5, barW / 2)}
+                            fill={gradFill}
+                            opacity={selectedBarDate ? (isSelected ? 1 : 0.34) : 0.96}
+                            onPress={() => setSelectedBarDate((prev) => (prev === pt.date ? null : pt.date))}
+                          />
+                          <Rect
+                            x={x + 1}
+                            y={y}
+                            width={Math.max(2, barW - 2)}
+                            height={2.2}
+                            rx={1}
+                            fill="#FFFFFF"
+                            opacity={selectedBarDate && !isSelected ? 0.1 : 0.35}
+                          />
+                          {!isSelected && (
+                            <SvgText
+                              x={x + barW / 2}
+                              y={Math.max(12, y - 6)}
+                              fontSize="8.5"
+                              fontWeight="700"
+                              fontFamily={CURRENCY_FONT}
+                              fill={labelColor}
+                              textAnchor="middle"
+                            >
+                              {formatINR(pt.price)}
+                            </SvgText>
+                          )}
+                          <SvgText
+                            x={x + barW / 2}
+                            y={barHeight - 6}
+                            fontSize="8.5"
+                            fontWeight={isSelected ? '700' : '500'}
+                            fill={isSelected ? COLORS.primaryDark : COLORS.textMuted}
+                            textAnchor="middle"
+                          >
+                            {formatChartDateDM(pt.date)}
+                          </SvgText>
+                        </React.Fragment>
+                      );
+                    })}
+
+                    {selectedBarPoint && selectedBarIdx >= 0 && selectedBarDate ? (() => {
+                      const centerX = 6 + selectedBarIdx * slotW + slotW / 2;
+                      const tipW = 108;
+                      const tipH = 22;
+                      const tipX = Math.max(4, Math.min(barSvgW - tipW - 4, centerX - tipW / 2));
+                      return (
+                        <>
+                          <Rect x={tipX} y={1} width={tipW} height={tipH} rx={6} fill={COLORS.primaryDark} />
+                          <SvgText
+                            x={tipX + tipW / 2}
+                            y={15.5}
+                            fontSize="9.5"
+                            fontWeight="700"
+                            fontFamily={CURRENCY_FONT}
+                            fill="#FFFFFF"
+                            textAnchor="middle"
+                          >
+                            {formatChartDateDM(selectedBarPoint.date)} · {formatINR(selectedBarPoint.price)}
+                          </SvgText>
+                        </>
+                      );
+                    })() : null}
+                  </Svg>
+                </ScrollView>
+
+                {/* Pinned Right-Side Y-Axis */}
+                <Svg width={yAxisW} height={barHeight} viewBox={`0 0 ${yAxisW} ${barHeight}`}>
+                  {[0, 0.33, 0.66, 1].map((frac) => {
+                    const y = padTop + frac * barPlotH;
+                    const labelVal = Math.round(maxBarVal - frac * barRange);
+                    return (
                       <SvgText
-                        x={width - padRight + 8}
+                        key={`by-${frac}`}
+                        x={6}
                         y={y + 3.5}
                         fontSize="9"
                         fontFamily={CURRENCY_FONT}
@@ -1079,149 +1229,12 @@ export function CountAnalyticsSection({
                       >
                         {formatINR(labelVal)}
                       </SvgText>
-                    </React.Fragment>
-                  );
-                })}
+                    );
+                  })}
+                </Svg>
+              </View>
 
-                {/* Subtle average reference line */}
-                {avgY !== null && avgY > padTop + 8 && avgY < padTop + barPlotH - 8 && (
-                  <Line
-                    x1={padLeft}
-                    y1={avgY}
-                    x2={width - padRight}
-                    y2={avgY}
-                    stroke="#64748B"
-                    strokeWidth="1"
-                    strokeDasharray="2 3"
-                    opacity={0.55}
-                  />
-                )}
-
-                {dateBars.map((pt, idx) => {
-                  const slotX = padLeft + idx * slotW;
-                  const x = slotX + (slotW - barW) / 2;
-                  const h = Math.max(6, ((pt.price - minBarBase) / barRange) * barPlotH);
-                  const y = padTop + barPlotH - h;
-                  const isSelected = selectedBarPoint?.date === pt.date;
-                  const showTick = idx % barLabelStep === 0 || idx === dateBars.length - 1;
-                  const tier = getPriceTier(pt.price);
-                  const gradFill =
-                    tier === 'high'
-                      ? 'url(#barGradHigh)'
-                      : tier === 'low'
-                        ? 'url(#barGradLow)'
-                        : 'url(#barGradMid)';
-                  const labelColor =
-                    tier === 'high'
-                      ? '#15803D'
-                      : tier === 'low'
-                        ? '#B91C1C'
-                        : '#B45309';
-                  const priceLabelStep =
-                    dateBars.length <= (width > 480 ? 12 : 8)
-                      ? 1
-                      : Math.ceil(dateBars.length / (width > 480 ? 10 : 6));
-                  const showPriceLabel = !selectedBarDate
-                    ? idx % priceLabelStep === 0 || idx === 0
-                    : isSelected;
-                  const tickFontSize = dateBars.length >= 7 && width < 400 ? '7.2' : '8.5';
-
-                  return (
-                    <React.Fragment key={pt.date}>
-                      <Rect
-                        x={slotX}
-                        y={0}
-                        width={slotW}
-                        height={barHeight}
-                        fill="transparent"
-                        onPress={() => setSelectedBarDate((prev) => (prev === pt.date ? null : pt.date))}
-                      />
-                      {/* Soft column highlight when tapped */}
-                      {isSelected && (
-                        <Rect
-                          x={slotX + 1}
-                          y={padTop - 2}
-                          width={Math.max(4, slotW - 2)}
-                          height={barPlotH + 2}
-                          rx={4}
-                          fill={COLORS.primaryLight}
-                          opacity={0.75}
-                        />
-                      )}
-                      <Rect
-                        x={x}
-                        y={y}
-                        width={barW}
-                        height={h}
-                        rx={Math.min(5, barW / 2)}
-                        fill={gradFill}
-                        opacity={selectedBarDate ? (isSelected ? 1 : 0.32) : 0.96}
-                        onPress={() => setSelectedBarDate((prev) => (prev === pt.date ? null : pt.date))}
-                      />
-                      {/* Crisp highlight cap on top of each bar */}
-                      <Rect
-                        x={x + 1}
-                        y={y}
-                        width={Math.max(2, barW - 2)}
-                        height={2.2}
-                        rx={1}
-                        fill="#FFFFFF"
-                        opacity={selectedBarDate && !isSelected ? 0.1 : 0.35}
-                      />
-                      {showPriceLabel && !isSelected && (
-                        <SvgText
-                          x={x + barW / 2}
-                          y={Math.max(12, y - 6)}
-                          fontSize="8"
-                          fontWeight="700"
-                          fontFamily={CURRENCY_FONT}
-                          fill={labelColor}
-                          textAnchor="middle"
-                        >
-                          {formatINR(pt.price)}
-                        </SvgText>
-                      )}
-                      {showTick && (
-                        <SvgText
-                          x={x + barW / 2}
-                          y={barHeight - 6}
-                          fontSize={tickFontSize}
-                          fontWeight={isSelected ? '700' : '500'}
-                          fill={isSelected ? COLORS.primaryDark : COLORS.textMuted}
-                          textAnchor="middle"
-                        >
-                          {formatChartDateDM(pt.date)}
-                        </SvgText>
-                      )}
-                    </React.Fragment>
-                  );
-                })}
-
-                {selectedBarPoint && selectedBarIdx >= 0 && selectedBarDate ? (() => {
-                  const centerX = padLeft + selectedBarIdx * slotW + slotW / 2;
-                  const tipW = 114;
-                  const tipH = 22;
-                  const tipX = Math.max(padLeft, Math.min(width - padRight - tipW, centerX - tipW / 2));
-                  return (
-                    <>
-                      <Rect x={tipX} y={1} width={tipW} height={tipH} rx={6} fill={COLORS.primaryDark} />
-                      <SvgText
-                        x={tipX + tipW / 2}
-                        y={15.5}
-                        fontSize="9.5"
-                        fontWeight="700"
-                        fontFamily={CURRENCY_FONT}
-                        fill="#FFFFFF"
-                        textAnchor="middle"
-                      >
-                        {formatChartDateDM(selectedBarPoint.date)} · {formatINR(selectedBarPoint.price)}
-                      </SvgText>
-                    </>
-                  );
-                })() : null}
-              </Svg>
-
-              {/* Clean Price-Tier Legend + Avg Strip */}
+              {/* Clean Price-Tier Legend + Scroll Hint + Avg Strip */}
               <View style={styles.barLegendRow}>
                 <View style={styles.barLegendItem}>
                   <View style={[styles.legendDot, { backgroundColor: '#DC2626' }]} />
@@ -1422,35 +1435,36 @@ export function CountAnalyticsSection({
                 </>
               )}
 
-              {sampleDates.length > 0 && (
-                <>
-                  <SvgText x={padLeft} y={lineHeight - 6} fontSize="9.5" fill={COLORS.textMuted}>
-                    {formatChartDateDM(sampleDates[0])}
-                  </SvgText>
-                  {sampleDates.length > 2 && (
+              {sampleDates.length > 0 && (() => {
+                // Show 5 evenly spaced date & month ticks (start, 25%, 50%, 75%, end), deduplicated
+                const lastIdx = sampleDates.length - 1;
+                const tickIndices = Array.from(
+                  new Set([
+                    0,
+                    Math.round(lastIdx * 0.25),
+                    Math.round(lastIdx * 0.5),
+                    Math.round(lastIdx * 0.75),
+                    lastIdx,
+                  ])
+                ).sort((a, b) => a - b);
+                return tickIndices.map((tIdx) => {
+                  const isFirst = tIdx === 0;
+                  const isLast = tIdx === lastIdx;
+                  const x = getX(tIdx, sampleDates.length);
+                  return (
                     <SvgText
-                      x={padLeft + plotW / 2}
+                      key={`lt-${tIdx}`}
+                      x={isFirst ? padLeft : isLast ? width - padRight : x}
                       y={lineHeight - 6}
-                      fontSize="9.5"
+                      fontSize="8.5"
                       fill={COLORS.textMuted}
-                      textAnchor="middle"
+                      textAnchor={isFirst ? 'start' : isLast ? 'end' : 'middle'}
                     >
-                      {formatChartDateDM(sampleDates[Math.floor(sampleDates.length / 2)])}
+                      {formatChartDateDM(sampleDates[tIdx])}
                     </SvgText>
-                  )}
-                  {sampleDates.length > 1 && (
-                    <SvgText
-                      x={width - padRight}
-                      y={lineHeight - 6}
-                      fontSize="9.5"
-                      fill={COLORS.textMuted}
-                      textAnchor="end"
-                    >
-                      {formatChartDateDM(sampleDates[sampleDates.length - 1])}
-                    </SvgText>
-                  )}
-                </>
-              )}
+                  );
+                });
+              })()}
 
               {/* Full-width touch columns */}
               {sampleDates.map((d, idx) => {
