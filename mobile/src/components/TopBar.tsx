@@ -159,7 +159,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.1,
   },
   subtitle: {
-    color: '#CBE7F5',
+    color: '#BAE6FD',
     fontSize: 11,
     fontFamily: FONTS.medium,
   },
@@ -203,7 +203,7 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.semiBold,
   },
   langTextActive: {
-    color: COLORS.primaryDark,
+    color: '#0A3A68',
     fontFamily: FONTS.bold,
   },
 });

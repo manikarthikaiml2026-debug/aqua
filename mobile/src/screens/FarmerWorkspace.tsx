@@ -276,7 +276,7 @@ export function FarmerWorkspace({
                         ? COLORS.success
                         : delta < 0
                           ? COLORS.danger
-                          : COLORS.primaryDark;
+                          : '#0369A1';
                     const hasChange = delta !== 0;
                     const badgeBg =
                       delta > 0
@@ -475,13 +475,13 @@ const styles = StyleSheet.create({
   rateCardTitle: {
     fontSize: 15.5,
     fontFamily: FONTS.bold,
-    color: COLORS.text,
+    color: '#0A3A68',
     flexShrink: 1,
     letterSpacing: -0.15,
   },
   rateCardDate: {
     fontSize: 11.5,
-    color: COLORS.primaryDark,
+    color: '#0369A1',
     fontFamily: FONTS.semiBold,
   },
   brandRow: {
@@ -514,8 +514,9 @@ const styles = StyleSheet.create({
   },
   th: {
     fontSize: 10.5,
-    fontFamily: FONTS.semiBold,
-    color: COLORS.textMuted,
+    fontFamily: FONTS.bold,
+    color: '#0284C7',
+    letterSpacing: 0.3,
   },
   tableRow: {
     flexDirection: 'row',
@@ -525,11 +526,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: COLORS.divider,
   },
-  tdCount: { fontSize: 13.5, fontFamily: FONTS.semiBold, color: COLORS.text },
+  tdCount: { fontSize: 13.5, fontFamily: FONTS.semiBold, color: '#0F3D6E' },
   tdPrice: {
     fontSize: 15.5,
     fontWeight: '700',
-    color: COLORS.primaryDark,
+    color: '#0369A1',
     fontFamily: CURRENCY_FONT,
   },
   deltaBadge: {
