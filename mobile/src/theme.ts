@@ -5,11 +5,11 @@ import { Platform, ViewStyle } from 'react-native';
  * Keep CURRENCY_FONT for INR (₹) rendering safety on Android.
  */
 export const FONTS = {
-  regular: 'PlusJakartaSans_400Regular',
-  medium: 'PlusJakartaSans_500Medium',
-  semiBold: 'PlusJakartaSans_600SemiBold',
-  bold: 'PlusJakartaSans_700Bold',
-  extraBold: 'PlusJakartaSans_800ExtraBold',
+  regular: 'PlayfairDisplay_400Regular',
+  medium: 'PlayfairDisplay_500Medium',
+  semiBold: 'PlayfairDisplay_600SemiBold',
+  bold: 'PlayfairDisplay_700Bold',
+  extraBold: 'PlayfairDisplay_800ExtraBold',
   display: 'PlayfairDisplay_700Bold',
 } as const;
 
