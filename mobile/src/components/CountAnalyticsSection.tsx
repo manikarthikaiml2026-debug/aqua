@@ -207,14 +207,18 @@ export function CountAnalyticsSection({
   const minBarBase = barPrices.length ? Math.max(0, Math.min(...barPrices) * 0.85) : 0;
   const maxBarVal = barPrices.length ? Math.max(...barPrices) * 1.06 : 500;
   const barRange = Math.max(1, maxBarVal - minBarBase);
-  // Fixed compact bar width & spacing so bars look clean inside the card and scroll as dates grow
-  const yAxisW = 50;
-  const visibleBarW = Math.max(220, width - yAxisW);
-  const MIN_BAR_SLOT = 38;
-  const barSvgW = Math.max(visibleBarW, dateBars.length * MIN_BAR_SLOT + 8);
-  const barPlotW = barSvgW - 8;
-  const slotW = barPlotW / Math.max(1, dateBars.length);
-  const barW = 20;
+  // Always fit exactly 8 bins cleanly in the visible viewport;
+  // beyond 8 bins, keep identical slotW & barW and scroll horizontally.
+  const STANDARD_BINS = 8;
+  const yAxisW = 44;
+  const visibleBarW = Math.max(220, chartContainerW - 26 - yAxisW);
+  const barInnerPad = 4;
+  const slotW = (visibleBarW - barInnerPad) / STANDARD_BINS;
+  const barW = Math.max(12, Math.min(26, slotW * 0.62));
+  const barSvgW =
+    dateBars.length <= STANDARD_BINS
+      ? visibleBarW
+      : Math.ceil(dateBars.length * slotW + barInnerPad);
 
   const priceSpread = linePrices.length ? Math.max(10, (maxPrice - minPrice) * 0.18) : 20;
   const minLineVal = linePrices.length ? Math.max(0, minPrice - priceSpread) : 100;
@@ -1138,7 +1142,7 @@ export function CountAnalyticsSection({
                     )}
 
                     {dateBars.map((pt, idx) => {
-                      const slotX = 4 + idx * slotW;
+                      const slotX = barInnerPad / 2 + idx * slotW;
                       const x = slotX + (slotW - barW) / 2;
                       const h = Math.max(6, ((pt.price - minBarBase) / barRange) * barPlotH);
                       const y = padTop + barPlotH - h;
@@ -1201,7 +1205,7 @@ export function CountAnalyticsSection({
                             <SvgText
                               x={x + barW / 2}
                               y={Math.max(12, y - 6)}
-                              fontSize="8.5"
+                              fontSize={slotW < 36 ? '7' : '8.2'}
                               fontWeight="700"
                               fontFamily={CURRENCY_FONT}
                               fill={labelColor}
@@ -1213,7 +1217,7 @@ export function CountAnalyticsSection({
                           <SvgText
                             x={x + barW / 2}
                             y={barHeight - 6}
-                            fontSize="7.4"
+                            fontSize={slotW < 36 ? '6.6' : '7.8'}
                             fontWeight={isSelected ? '700' : '500'}
                             fill={isSelected ? COLORS.primaryDark : COLORS.textMuted}
                             textAnchor="middle"
@@ -1225,7 +1229,7 @@ export function CountAnalyticsSection({
                     })}
 
                     {selectedBarPoint && selectedBarIdx >= 0 && selectedBarDate ? (() => {
-                      const centerX = 4 + selectedBarIdx * slotW + slotW / 2;
+                      const centerX = barInnerPad / 2 + selectedBarIdx * slotW + slotW / 2;
                       const tipW = 108;
                       const tipH = 22;
                       const tipX = Math.max(4, Math.min(barSvgW - tipW - 4, centerX - tipW / 2));
