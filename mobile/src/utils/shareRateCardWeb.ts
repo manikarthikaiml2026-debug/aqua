@@ -105,17 +105,17 @@ export async function shareRateCardOnWeb(
   ctx.font = '700 22px Georgia, "Times New Roman", serif';
   ctx.fillText(params.title, padX, 68);
 
-  // Gold seal pill on right
-  roundRect(ctx, W - padX - 88, 49, 88, 30, 9);
-  ctx.fillStyle = '#FEF3C7';
+  // Highlighted blue MK Aqua badge on right
+  roundRect(ctx, W - padX - 92, 49, 92, 30, 9);
+  ctx.fillStyle = '#0284C7';
   ctx.fill();
-  ctx.strokeStyle = '#D4AF37';
+  ctx.strokeStyle = '#38BDF8';
   ctx.lineWidth = 1.2;
   ctx.stroke();
-  ctx.fillStyle = '#92400E';
+  ctx.fillStyle = '#FFFFFF';
   ctx.font = '800 12px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(params.appName, W - padX - 44, 64.5);
+  ctx.fillText(params.appName, W - padX - 46, 64.5);
 
   // Warm Ivory table header strip
   const thY = headerH;

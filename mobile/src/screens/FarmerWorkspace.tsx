@@ -238,56 +238,7 @@ export function FarmerWorkspace({
           </View>
         ) : (
           <View style={{ gap: 10 }}>
-            {/* Royal Market Pulse Hero Strip */}
-            {prices.length > 0 && (() => {
-              const sorted = [...prices].sort((a, b) => b.price - a.price);
-              const topItem = sorted[0];
-              const upCount = prices.filter(
-                (p) => p.previousPrice > 0 && p.price > p.previousPrice
-              ).length;
-              const downCount = prices.filter(
-                (p) => p.previousPrice > 0 && p.price < p.previousPrice
-              ).length;
-              const moodText =
-                upCount > downCount
-                  ? '▲ Rising'
-                  : downCount > upCount
-                    ? '▼ Cooling'
-                    : '— Steady';
-              const moodColor =
-                upCount > downCount
-                  ? '#6EE7B7'
-                  : downCount > upCount
-                    ? '#FCA5A5'
-                    : '#FDE68A';
-              return (
-                <FadeInView delay={0}>
-                  <View style={styles.pulseCard}>
-                    <View style={styles.pulseItem}>
-                      <Text style={styles.pulseLabel}>TOP RATE</Text>
-                      <Text style={styles.pulseValue}>{formatINR(topItem.price)}</Text>
-                      <Text style={styles.pulseSub}>
-                        {topItem.countLabel || (topItem.count === 30 ? '20-30' : topItem.count)}c
-                      </Text>
-                    </View>
-                    <View style={styles.pulseDivider} />
-                    <View style={styles.pulseItem}>
-                      <Text style={styles.pulseLabel}>COUNTS</Text>
-                      <Text style={styles.pulseValue}>{prices.length}</Text>
-                      <Text style={styles.pulseSub}>Live Today</Text>
-                    </View>
-                    <View style={styles.pulseDivider} />
-                    <View style={styles.pulseItem}>
-                      <Text style={styles.pulseLabel}>MARKET</Text>
-                      <Text style={[styles.pulseMood, { color: moodColor }]}>{moodText}</Text>
-                      <Text style={styles.pulseSub}>{formatDateDMY(updatedAt || new Date())}</Text>
-                    </View>
-                  </View>
-                </FadeInView>
-              );
-            })()}
-
-            <FadeInView delay={50}>
+            <FadeInView delay={20}>
               <ViewShot
                 ref={rateCardRef}
                 options={{ format: 'png', quality: 0.95 }}
@@ -488,48 +439,6 @@ const styles = StyleSheet.create({
     marginTop: 4,
     letterSpacing: -0.2,
   },
-  pulseCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#0B2545',
-    borderRadius: 14,
-    paddingVertical: 11,
-    paddingHorizontal: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(212,175,55,0.45)',
-    ...SHADOW_STRONG,
-  },
-  pulseItem: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 1,
-  },
-  pulseDivider: {
-    width: 1,
-    height: 30,
-    backgroundColor: 'rgba(253,230,138,0.28)',
-  },
-  pulseLabel: {
-    fontSize: 9,
-    fontFamily: FONTS.bold,
-    color: '#FDE68A',
-    letterSpacing: 0.7,
-  },
-  pulseValue: {
-    fontSize: 16,
-    fontWeight: '800',
-    fontFamily: CURRENCY_FONT,
-    color: '#FFFFFF',
-  },
-  pulseMood: {
-    fontSize: 13.5,
-    fontFamily: FONTS.bold,
-  },
-  pulseSub: {
-    fontSize: 9.5,
-    fontFamily: FONTS.medium,
-    color: '#CBD5E1',
-  },
   rateCard: {
     backgroundColor: COLORS.card,
     borderRadius: 16,
@@ -594,22 +503,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: '#FFFBEB',
-    paddingHorizontal: 7,
-    paddingVertical: 4,
-    borderRadius: 9,
+    backgroundColor: '#0284C7',
+    paddingHorizontal: 8,
+    paddingVertical: 4.5,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#FCD34D',
+    borderColor: '#0369A1',
+    ...SHADOW,
   },
   brandLogo: {
     width: 22,
     height: 22,
     borderRadius: 6,
+    backgroundColor: '#FFFFFF',
   },
   brandTag: {
-    color: '#92400E',
+    color: '#FFFFFF',
     fontFamily: FONTS.bold,
-    fontSize: 10.5,
+    fontSize: 11,
+    letterSpacing: 0.2,
   },
   tableHeader: {
     flexDirection: 'row',
