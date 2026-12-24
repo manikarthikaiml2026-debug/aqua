@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
@@ -7,6 +7,8 @@ import {
   Image,
   LayoutChangeEvent,
   Modal,
+  PanResponder,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -205,14 +207,14 @@ export function CountAnalyticsSection({
   const minBarBase = barPrices.length ? Math.max(0, Math.min(...barPrices) * 0.85) : 0;
   const maxBarVal = barPrices.length ? Math.max(...barPrices) * 1.06 : 500;
   const barRange = Math.max(1, maxBarVal - minBarBase);
-  // Fixed comfortable slot width so bar spacing stays identical even as dates grow
+  // Fixed compact bar width & spacing so bars look clean inside the card and scroll as dates grow
   const yAxisW = 50;
   const visibleBarW = Math.max(220, width - yAxisW);
-  const MIN_BAR_SLOT = 48;
-  const barSvgW = Math.max(visibleBarW, dateBars.length * MIN_BAR_SLOT + 12);
-  const barPlotW = barSvgW - 12;
+  const MIN_BAR_SLOT = 38;
+  const barSvgW = Math.max(visibleBarW, dateBars.length * MIN_BAR_SLOT + 8);
+  const barPlotW = barSvgW - 8;
   const slotW = barPlotW / Math.max(1, dateBars.length);
-  const barW = Math.min(26, Math.max(18, slotW * 0.56));
+  const barW = 20;
 
   const priceSpread = linePrices.length ? Math.max(10, (maxPrice - minPrice) * 0.18) : 20;
   const minLineVal = linePrices.length ? Math.max(0, minPrice - priceSpread) : 100;
@@ -224,6 +226,40 @@ export function CountAnalyticsSection({
     total <= 1 ? padLeft + plotW / 2 : padLeft + (idx / (total - 1)) * plotW;
   const getY = (price: number) =>
     padTop + linePlotH - ((price - minLineVal) / lineRange) * linePlotH;
+
+  // Google Finance-style touch, hold & drag scrubbing for the Line Graph
+  const lineScrubRef = useRef({ dates: sampleDates, padLeft, plotW });
+  lineScrubRef.current = { dates: sampleDates, padLeft, plotW };
+
+  const updateLineFromX = (rawX: number) => {
+    const { dates, padLeft: pL, plotW: pW } = lineScrubRef.current;
+    if (!dates.length) return;
+    if (dates.length === 1) {
+      setSelectedLineDate(dates[0]);
+      return;
+    }
+    const clamped = Math.max(0, Math.min(pW, rawX - pL));
+    const idx = Math.round((clamped / pW) * (dates.length - 1));
+    const picked = dates[Math.max(0, Math.min(dates.length - 1, idx))];
+    setSelectedLineDate((prev) => (prev === picked ? prev : picked));
+  };
+
+  const linePanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (evt) => {
+        updateLineFromX(evt.nativeEvent.locationX);
+      },
+      onPanResponderMove: (evt) => {
+        updateLineFromX(evt.nativeEvent.locationX);
+      },
+      onPanResponderRelease: () => {
+        // Keep the last scrubbed point visible until user taps another or leaves
+      },
+    })
+  ).current;
 
   const analyticsEndpoint = isAdmin ? '/admin/analytics/price-updates' : '/prices/analytics';
 
@@ -1102,7 +1138,7 @@ export function CountAnalyticsSection({
                     )}
 
                     {dateBars.map((pt, idx) => {
-                      const slotX = 6 + idx * slotW;
+                      const slotX = 4 + idx * slotW;
                       const x = slotX + (slotW - barW) / 2;
                       const h = Math.max(6, ((pt.price - minBarBase) / barRange) * barPlotH);
                       const y = padTop + barPlotH - h;
@@ -1177,7 +1213,7 @@ export function CountAnalyticsSection({
                           <SvgText
                             x={x + barW / 2}
                             y={barHeight - 6}
-                            fontSize="8.5"
+                            fontSize="7.4"
                             fontWeight={isSelected ? '700' : '500'}
                             fill={isSelected ? COLORS.primaryDark : COLORS.textMuted}
                             textAnchor="middle"
@@ -1189,7 +1225,7 @@ export function CountAnalyticsSection({
                     })}
 
                     {selectedBarPoint && selectedBarIdx >= 0 && selectedBarDate ? (() => {
-                      const centerX = 6 + selectedBarIdx * slotW + slotW / 2;
+                      const centerX = 4 + selectedBarIdx * slotW + slotW / 2;
                       const tipW = 108;
                       const tipH = 22;
                       const tipX = Math.max(4, Math.min(barSvgW - tipW - 4, centerX - tipW / 2));
@@ -1320,6 +1356,27 @@ export function CountAnalyticsSection({
           <Text style={styles.empty}>No trend data for selected count.</Text>
         ) : (
           <TransitionView triggerKey={`line-${activeDisplayCount}-${activeRange}-${linePrices.length}`}>
+            <View
+              {...linePanResponder.panHandlers}
+              {...(Platform.OS === 'web'
+                ? ({
+                    onMouseMove: (e: {
+                      clientX?: number;
+                      currentTarget?: { getBoundingClientRect?: () => { left: number } };
+                      nativeEvent: { offsetX?: number; locationX?: number };
+                    }) => {
+                      const rect = e.currentTarget?.getBoundingClientRect?.();
+                      if (typeof e.clientX === 'number' && rect) {
+                        updateLineFromX(e.clientX - rect.left);
+                      } else if (typeof e.nativeEvent?.offsetX === 'number') {
+                        updateLineFromX(e.nativeEvent.offsetX);
+                      }
+                    },
+                    onMouseLeave: () => setSelectedLineDate(null),
+                  } as Record<string, unknown>)
+                : {})}
+              style={{ width: '100%', cursor: Platform.OS === 'web' ? 'crosshair' : undefined } as Record<string, unknown>}
+            >
             <Svg width="100%" height={lineHeight} viewBox={`0 0 ${width} ${lineHeight}`}>
               <Defs>
                 <LinearGradient id="stockAreaGrad" x1="0" y1="0" x2="0" y2="1">
@@ -1435,65 +1492,35 @@ export function CountAnalyticsSection({
                 </>
               )}
 
-              {sampleDates.length > 0 && (() => {
-                // Show 5 evenly spaced date & month ticks (start, 25%, 50%, 75%, end), deduplicated
-                const lastIdx = sampleDates.length - 1;
-                const tickIndices = Array.from(
-                  new Set([
-                    0,
-                    Math.round(lastIdx * 0.25),
-                    Math.round(lastIdx * 0.5),
-                    Math.round(lastIdx * 0.75),
-                    lastIdx,
-                  ])
-                ).sort((a, b) => a - b);
-                return tickIndices.map((tIdx) => {
-                  const isFirst = tIdx === 0;
-                  const isLast = tIdx === lastIdx;
-                  const x = getX(tIdx, sampleDates.length);
-                  return (
+              {sampleDates.length > 0 && (
+                <>
+                  <SvgText x={padLeft} y={lineHeight - 6} fontSize="9.5" fill={COLORS.textMuted}>
+                    {formatChartDateDM(sampleDates[0])}
+                  </SvgText>
+                  {sampleDates.length > 2 && (
                     <SvgText
-                      key={`lt-${tIdx}`}
-                      x={isFirst ? padLeft : isLast ? width - padRight : x}
+                      x={padLeft + plotW / 2}
                       y={lineHeight - 6}
-                      fontSize="8.5"
+                      fontSize="9.5"
                       fill={COLORS.textMuted}
-                      textAnchor={isFirst ? 'start' : isLast ? 'end' : 'middle'}
+                      textAnchor="middle"
                     >
-                      {formatChartDateDM(sampleDates[tIdx])}
+                      {formatChartDateDM(sampleDates[Math.floor(sampleDates.length / 2)])}
                     </SvgText>
-                  );
-                });
-              })()}
-
-              {/* Full-width touch columns */}
-              {sampleDates.map((d, idx) => {
-                const colSlot = width / Math.max(1, sampleDates.length);
-                const xStart =
-                  sampleDates.length <= 1
-                    ? 0
-                    : idx === 0
-                      ? 0
-                      : (getX(idx - 1, sampleDates.length) + getX(idx, sampleDates.length)) / 2;
-                const xEnd =
-                  sampleDates.length <= 1
-                    ? width
-                    : idx === sampleDates.length - 1
-                      ? width
-                      : (getX(idx, sampleDates.length) + getX(idx + 1, sampleDates.length)) / 2;
-                const colWidth = Math.max(colSlot * 0.5, xEnd - xStart);
-                return (
-                  <Rect
-                    key={`hit-${d}`}
-                    x={xStart}
-                    y={0}
-                    width={colWidth}
-                    height={lineHeight}
-                    fill="transparent"
-                    onPress={() => setSelectedLineDate((prev) => (prev === d ? null : d))}
-                  />
-                );
-              })}
+                  )}
+                  {sampleDates.length > 1 && (
+                    <SvgText
+                      x={width - padRight}
+                      y={lineHeight - 6}
+                      fontSize="9.5"
+                      fill={COLORS.textMuted}
+                      textAnchor="end"
+                    >
+                      {formatChartDateDM(sampleDates[sampleDates.length - 1])}
+                    </SvgText>
+                  )}
+                </>
+              )}
 
               {activeLineIdx >= 0 && activeLinePoint && selectedLineDate ? (() => {
                 const pointX = getX(activeLineIdx, sampleDates.length);
@@ -1521,6 +1548,7 @@ export function CountAnalyticsSection({
                 );
               })() : null}
             </Svg>
+            </View>
           </TransitionView>
         )}
       </View>
