@@ -1,4 +1,4 @@
-import { Types } from 'mongoose';
+import { PipelineStage, Types } from 'mongoose';
 import { DEFAULT_STATE } from '../config/states';
 import { AuditLog, Buyer, Category, PriceEntry, PriceHistory, SellEvent } from '../models';
 import { AppError } from '../utils/errors';
@@ -147,7 +147,7 @@ export async function getPriceAnalytics(params: {
     date: range === 'date' ? startDateStr : { $gte: startDateStr, $lte: endDateStr },
   };
 
-  const barPipeline = [
+  const barPipeline: PipelineStage[] = [
     { $match: baseMatch },
     ...(range === 'date' ? [] : [{ $sort: { date: 1 as const } }]),
     {
