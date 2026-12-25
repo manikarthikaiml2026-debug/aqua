@@ -15,6 +15,7 @@ router.get('/categories', async (_req, res, next) => {
       .select('-__v')
       .sort({ sortOrder: 1 })
       .lean();
+    res.set('Cache-Control', 'public, max-age=30, s-maxage=60, stale-while-revalidate=300');
     res.json({ success: true, data: categories });
   } catch (err) {
     next(err);
@@ -29,6 +30,7 @@ router.get('/prices', validate(pricesQuerySchema, 'query'), async (req, res, nex
   try {
     const { categoryId } = req.query as { categoryId?: string };
     const result = await priceService.getLivePrices({ categoryId });
+    res.set('Cache-Control', 'public, max-age=0, s-maxage=15, stale-while-revalidate=60');
     res.json({ success: true, data: result });
   } catch (err) {
     next(err);
@@ -103,6 +105,15 @@ router.get(
         endDate,
         date,
       });
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const isHistorical =
+        (Boolean(date) && date! < todayIso) || (Boolean(endDate) && endDate! < todayIso);
+      res.set(
+        'Cache-Control',
+        isHistorical
+          ? 'public, max-age=60, s-maxage=300, stale-while-revalidate=900'
+          : 'public, max-age=0, s-maxage=45, stale-while-revalidate=180'
+      );
       res.json({ success: true, data });
     } catch (err) {
       next(err);
@@ -130,6 +141,7 @@ router.get('/buyers', validate(buyersQuerySchema, 'query'), async (req, res, nex
       AppSetting.findOne({ key: 'whatsapp_config' }).select('value').lean(),
     ]);
 
+    res.set('Cache-Control', 'public, max-age=0, s-maxage=30, stale-while-revalidate=120');
     res.json({
       success: true,
       data: {

@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import { normalizeRegion } from '../config/states';
 import { AuditLog, Category, PriceEntry, PriceHistory } from '../models';
 import { AppError } from '../utils/errors';
+import { clearAnalyticsCache } from './analyticsService';
 
 function toUtcDateString(date: Date): string {
   return date.toISOString().slice(0, 10);
@@ -259,6 +260,7 @@ export async function bulkUpdatePrices(params: {
   }
 
   await Promise.all(dbOps);
+  clearAnalyticsCache();
 
   return getLivePrices({ categoryId: String(category._id), region });
 }
@@ -302,6 +304,7 @@ export async function deletePriceCount(params: {
   if (!deletedEntry && deletedHistory.deletedCount === 0) {
     throw new AppError(404, 'Count entry not found', 'COUNT_NOT_FOUND');
   }
+  clearAnalyticsCache();
 
   const displayLabel = deletedEntry?.countLabel || (params.count === 30 ? '20-30' : String(params.count));
   await AuditLog.create({

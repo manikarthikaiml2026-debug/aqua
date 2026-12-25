@@ -5,6 +5,34 @@ import { AppError } from '../utils/errors';
 
 export type AnalyticsRange = '7d' | '10d' | '1m' | '1y' | 'custom' | 'date';
 
+// Short-lived in-memory caches (warm Vercel lambdas skip repeated MongoDB round trips)
+let defaultCategoryCache: { id: Types.ObjectId; expiresAt: number } | null = null;
+const analyticsMemCache = new Map<string, { data: unknown; expiresAt: number }>();
+const MAX_MEM_CACHE_ENTRIES = 120;
+
+function readMemCache<T>(key: string): T | null {
+  const entry = analyticsMemCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    analyticsMemCache.delete(key);
+    return null;
+  }
+  return entry.data as T;
+}
+
+function writeMemCache(key: string, data: unknown, ttlMs: number): void {
+  if (analyticsMemCache.size >= MAX_MEM_CACHE_ENTRIES) {
+    const oldestKey = analyticsMemCache.keys().next().value;
+    if (oldestKey !== undefined) analyticsMemCache.delete(oldestKey);
+  }
+  analyticsMemCache.set(key, { data, expiresAt: Date.now() + ttlMs });
+}
+
+export function clearAnalyticsCache(): void {
+  defaultCategoryCache = null;
+  analyticsMemCache.clear();
+}
+
 function toDateStr(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
@@ -72,15 +100,29 @@ export async function getPriceAnalytics(params: {
     date: params.date,
   });
 
+  const targetCounts =
+    params.counts && params.counts.length > 0 ? params.counts : [100, 90, 80];
+  const sortedCountsKey = [...targetCounts].sort((a, b) => a - b).join(',');
+  const cacheKey = `${params.categoryId || 'default'}:${range}:${startDateStr}:${endDateStr}:${sortedCountsKey}`;
+  const cached = readMemCache<{
+    meta: Record<string, unknown>;
+    countBars: unknown[];
+    lineSeries: unknown[];
+  }>(cacheKey);
+  if (cached) return cached;
+
   let categoryObjectId: Types.ObjectId | null = null;
   if (params.categoryId) {
     if (!Types.ObjectId.isValid(params.categoryId)) {
       throw new AppError(400, 'Invalid categoryId', 'INVALID_CATEGORY_ID');
     }
     categoryObjectId = new Types.ObjectId(params.categoryId);
+  } else if (defaultCategoryCache && Date.now() < defaultCategoryCache.expiresAt) {
+    categoryObjectId = defaultCategoryCache.id;
   } else {
     const defaultCat = await Category.findOne({ isActive: true, type: 'price_list' })
       .sort({ sortOrder: 1 })
+      .select('_id')
       .lean();
     if (!defaultCat) {
       return {
@@ -96,18 +138,18 @@ export async function getPriceAnalytics(params: {
       };
     }
     categoryObjectId = defaultCat._id;
+    defaultCategoryCache = { id: defaultCat._id, expiresAt: Date.now() + 5 * 60 * 1000 };
   }
 
   const baseMatch = {
     categoryId: categoryObjectId,
     region,
-    date: { $gte: startDateStr, $lte: endDateStr },
+    date: range === 'date' ? startDateStr : { $gte: startDateStr, $lte: endDateStr },
   };
 
-  // Bar graph: aggregates each shrimp count (30..100) across the selected time period
-  let barAgg = await PriceHistory.aggregate([
+  const barPipeline = [
     { $match: baseMatch },
-    { $sort: { date: 1 } },
+    ...(range === 'date' ? [] : [{ $sort: { date: 1 as const } }]),
     {
       $group: {
         _id: '$count',
@@ -120,13 +162,54 @@ export async function getPriceAnalytics(params: {
         updateCount: { $sum: 1 },
       },
     },
-    { $sort: { _id: -1 } },
-  ]);
+    { $sort: { _id: -1 as const } },
+  ];
+
+  const useMonthlyBuckets = range === '1y';
+  let barAgg: Array<{
+    _id: number;
+    countLabel?: string;
+    latestPrice: number;
+    latestDate: string;
+    avgPrice: number;
+    minPrice: number;
+    maxPrice: number;
+    updateCount: number;
+  }>;
+  let rawPoints: Array<{ _id: { count: number; bucket: string }; price: number }> = [];
+
+  if (range === 'date') {
+    // Single-date lookup only needs 1 aggregation (lineSeries derives directly from countBars).
+    barAgg = await PriceHistory.aggregate(barPipeline);
+  } else {
+    // Run barAgg and lineSeries in parallel to cut MongoDB round-trip latency in half.
+    [barAgg, rawPoints] = await Promise.all([
+      PriceHistory.aggregate(barPipeline),
+      PriceHistory.aggregate([
+        {
+          $match: {
+            ...baseMatch,
+            count: { $in: targetCounts },
+          },
+        },
+        {
+          $group: {
+            _id: {
+              count: '$count',
+              bucket: useMonthlyBuckets ? { $substrBytes: ['$date', 0, 7] } : '$date',
+            },
+            price: { $avg: '$price' },
+          },
+        },
+        { $sort: { '_id.bucket': 1 as const } },
+      ]),
+    ]);
+  }
 
   let exactDateMatch = true;
   if (range === 'date' && barAgg.length === 0) {
     exactDateMatch = false;
-    // Carry forward the latest effective price on or before the searched date
+    // Carry forward the latest effective price on or before the searched date (index-friendly sort).
     barAgg = await PriceHistory.aggregate([
       {
         $match: {
@@ -135,19 +218,20 @@ export async function getPriceAnalytics(params: {
           date: { $lte: startDateStr },
         },
       },
-      { $sort: { date: 1 } },
+      { $sort: { count: -1 as const, date: -1 as const } },
       {
         $group: {
           _id: '$count',
-          latestPrice: { $last: '$price' },
-          latestDate: { $last: '$date' },
-          avgPrice: { $last: '$price' },
-          minPrice: { $last: '$price' },
-          maxPrice: { $last: '$price' },
+          countLabel: { $first: '$countLabel' },
+          latestPrice: { $first: '$price' },
+          latestDate: { $first: '$date' },
+          avgPrice: { $first: '$price' },
+          minPrice: { $first: '$price' },
+          maxPrice: { $first: '$price' },
           updateCount: { $sum: 1 },
         },
       },
-      { $sort: { _id: -1 } },
+      { $sort: { _id: -1 as const } },
     ]);
   }
 
@@ -167,32 +251,9 @@ export async function getPriceAnalytics(params: {
     if (b.countLabel) labelByCount.set(b.count, b.countLabel);
   }
 
-  const targetCounts =
-    params.counts && params.counts.length > 0 ? params.counts : [100, 90, 80];
-
-  const useMonthlyBuckets = range === '1y';
-  const rawPoints = await PriceHistory.aggregate([
-    {
-      $match: {
-        ...baseMatch,
-        count: { $in: targetCounts },
-      },
-    },
-    {
-      $group: {
-        _id: {
-          count: '$count',
-          bucket: useMonthlyBuckets ? { $substrBytes: ['$date', 0, 7] } : '$date',
-        },
-        price: { $avg: '$price' },
-      },
-    },
-    { $sort: { '_id.bucket': 1 } },
-  ]);
-
   const groupedLine = new Map<number, Array<{ date: string; price: number }>>();
   for (const c of targetCounts) groupedLine.set(c, []);
-  if (range === 'date' && !exactDateMatch) {
+  if (range === 'date') {
     for (const bar of countBars) {
       if (groupedLine.has(bar.count)) {
         groupedLine.get(bar.count)!.push({
@@ -225,7 +286,7 @@ export async function getPriceAnalytics(params: {
     };
   });
 
-  return {
+  const payload = {
     meta: {
       range,
       startDate: startDateStr,
@@ -239,6 +300,12 @@ export async function getPriceAnalytics(params: {
     countBars,
     lineSeries,
   };
+
+  const todayStr = toDateStr(new Date());
+  const isHistorical = endDateStr < todayStr;
+  writeMemCache(cacheKey, payload, isHistorical ? 5 * 60 * 1000 : 45 * 1000);
+
+  return payload;
 }
 
 export async function getAdminAnalyticsSummary(days = 10) {
