@@ -7,6 +7,31 @@ function toUtcDateString(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+async function getPreviousPricesByCount(
+  categoryId: Types.ObjectId,
+  region: string,
+  counts: number[],
+  beforeDate: string
+): Promise<Map<number, number>> {
+  if (counts.length === 0) return new Map();
+
+  // Uses compound index { categoryId: 1, region: 1, count: 1, date: -1 }
+  const rows = await PriceHistory.aggregate<{ _id: number; price: number }>([
+    {
+      $match: {
+        categoryId,
+        region,
+        count: { $in: counts },
+        date: { $lt: beforeDate },
+      },
+    },
+    { $sort: { count: 1, date: -1 } },
+    { $group: { _id: '$count', price: { $first: '$price' } } },
+  ]);
+
+  return new Map<number, number>(rows.map((r): [number, number] => [r._id, r.price]));
+}
+
 export async function getLivePrices(params: { categoryId?: string; region?: string }) {
   const region = normalizeRegion(params.region);
   let categoryObjectId: Types.ObjectId | null = null;
@@ -37,10 +62,29 @@ export async function getLivePrices(params: { categoryId?: string; region?: stri
       ? items.reduce((max, item) => (item.updatedAt > max ? item.updatedAt : max), items[0].updatedAt)
       : null;
 
+  // Always derive previousPrice from the latest PriceHistory entry strictly before the latest update date
+  // so repeated same-day saves or backdated edits never wipe out the Change column.
+  let enrichedItems = items;
+  if (items.length > 0 && latestUpdatedAt) {
+    const latestDate = toUtcDateString(new Date(latestUpdatedAt));
+    const prevByCount = await getPreviousPricesByCount(
+      categoryObjectId,
+      region,
+      items.map((i) => i.count),
+      latestDate
+    );
+    enrichedItems = items.map((item) => ({
+      ...item,
+      previousPrice: prevByCount.has(item.count)
+        ? prevByCount.get(item.count)!
+        : item.previousPrice,
+    }));
+  }
+
   return {
     category,
     region,
-    items,
+    items: enrichedItems,
     updatedAt: latestUpdatedAt,
   };
 }
@@ -184,8 +228,16 @@ export async function bulkUpdatePrices(params: {
   // Only overwrite live PriceEntry rates when updating today (or future) —
   // backdating a past date updates history/analytics without clobbering today's rates.
   if (!isBackdated) {
+    const prevHistoryByCount = await getPreviousPricesByCount(
+      category._id,
+      region,
+      params.items.map((i) => i.count),
+      targetDate
+    );
     const entryOps = params.items.map((item) => {
-      const prev = existingByCount.get(item.count) ?? item.price;
+      const prev = prevHistoryByCount.has(item.count)
+        ? prevHistoryByCount.get(item.count)!
+        : existingByCount.get(item.count) ?? item.price;
       const label = item.countLabel?.trim() || (item.count === 30 ? '20-30' : String(item.count));
       return {
         updateOne: {
@@ -194,7 +246,7 @@ export async function bulkUpdatePrices(params: {
             $set: {
               countLabel: label,
               price: item.price,
-              previousPrice: prev !== item.price ? prev : existingByCount.get(item.count) ?? 0,
+              previousPrice: prev,
               unit,
               updatedBy: new Types.ObjectId(params.adminId),
             },
